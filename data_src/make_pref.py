@@ -43,6 +43,45 @@ for i,r in enumerate(rows):
         tail=[t for t in T if t>top[-1]]
         r['chu'][ev]=(top+tail)[:NKEEP]
 print('県総体の実測で補正した県:',nken)
+# --- 800m / 3000m の厚さを 1500m と整合させる（ラウンド2.3）---
+#  全中通信ランキングは「指定大会に出た3年生の年間ベスト」で、3000m は掲載人数が少ない県が多い（中央値24人。愛媛9人）。
+#  実際の中学大会は1人2種目まで（県総体・通信）で、1500m上位は3000m・800mも走るので、種目別の厚さは1500mとほぼ同じになる。
+#  2025年 県総体の実測上位8人(32県)では 3000m/1500m ≒ 2.20（3位以降）、1500m/800m ≒ 2.05→2.03 だった。
+#  → 3000m = 1500m×2.205, 800m = 1500m÷2.04 を「同順位の目安」とし、記録表がそれより遅い順位は目安に置き換える（速い方は残す）。
+#    県総体の実測がある順位（上位8人）はそのまま。実測のない県は1位から目安と比較する。順位は必ず非減少にする。
+RATIO={'3000':2.205,'800':1/2.04}
+def extend(B,k):
+    n=len(B)
+    if k<n: return B[k]
+    k0=max(0,n-6); slope=max(1.5,(B[-1]-B[k0])/max(1,n-1-k0)) if n>1 else 3
+    return B[-1]+(k-(n-1))*slope
+chg={}
+for i,r in enumerate(rows):
+    B=r['chu']['1500']
+    for ev in ['3000','800']:
+        T=r['chu'][ev]; L=max(len(B),len(T)); kr=KEN.get(str(i+1))
+        keep=len(kr[ev]) if kr else 0
+        new=[]
+        for k in range(L):
+            d=extend(B,k)*RATIO[ev]
+            if k<keep and k<len(T): v=T[k]
+            elif k<len(T): v=min(T[k],d)
+            else: v=d
+            if new and v<new[-1]: v=new[-1]
+            new.append(round(v,1))
+        chg.setdefault(ev,[]).append((T,new))
+        r['chu'][ev]=new
+for ev,lst in chg.items():
+    out=[]
+    for k in (1,3,8,9,12,24,48):
+        ds=[]
+        for T,new in lst:
+            a=T[k-1] if len(T)>=k else None; b=new[k-1] if len(new)>=k else None
+            if a is None and len(T)>0: a=T[-1]+(k-len(T))*3
+            if a and b: ds.append(b/a-1)
+        out.append('%d位:%+.1f%%(n=%d)'%(k,100*statistics.median(ds),len(ds)))
+    print('中学',ev,'の中央値変化',' '.join(out), '／ 配列長の中央値 %d→%d'%(statistics.median(len(T) for T,_ in lst),statistics.median(len(n) for _,n in lst)))
+
 js="// 自動生成: data_src/make_pref.py （出典は README.md 参照）\n// chu/hs: 各都道府県の記録を速い順に並べたもの（種目別、最大72人）[秒]。k位の相手選手のタイム = 配列[k-1]（下位の補間・頭打ちは logic_game.js の prefTime）\n// idxC/idxH: 県駅伝の強さ指数（正=弱い/負=強い）。ekiC/ekiH: 全国中学/高校駅伝2025の都道府県代表の記録[秒]\nconst PREFDATA = [null,\n"+",\n".join(json.dumps(r,ensure_ascii=False) for r in rows)+"\n];\n"
 open('../src/data_pref.js','w',encoding='utf-8').write(js)
 print(len(rows),'prefs; median chu3000@12=%.1f hs5000@12=%.1f'%(mC3,mH5))

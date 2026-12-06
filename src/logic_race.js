@@ -27,22 +27,61 @@ function runKirokukai(e) {
 }
 
 // ---------------- 個人戦（原作インカレ frame130〜150 方式） ----------------
-// 自分は出場種目を選べる。残り枠は監督が予想タイム順で割り当て（1人1種目、各種目3人）。
+// 自分は出場種目を選べる（maxEv 種目まで。リレー除く）。残り枠は監督が割り当て（各種目3人まで、1人は最大 min(maxEv,2) 種目）。
 function meetEligible(e, dist, i) {
   var m = MEET[e.key];
   if (!m.needQual) return true;
   var q = G.qual["meet_" + e.key] || [];
   return q.some(function (x) { return x.uid === G.buin[i][0] && x.dist === dist; });
 }
-function meetEntries(e, playerDist) {
-  var m = MEET[e.key], taken = {}, ent = {};
-  m.dists.forEach(function (d) { ent[d] = []; });
-  if (playerDist && meetEligible(e, playerDist, G.P) && G.buin[G.P][18] < 180) { ent[playerDist].push(G.P); taken[G.P] = 1; }
-  m.dists.forEach(function (d) {
+function meetMaxEv(m) { return m.maxEv || 1; }
+function normDists(pd) { return !pd ? [] : (Array.isArray(pd) ? pd.slice() : [pd]); }
+function meetPlayerCanEnter(e, d) { return meetEligible(e, d, G.P) && G.buin[G.P][18] < 180; }
+function coachScore(i, d) { return trackTime(i, d, true, true) / trackBase(d, 300, 300, 300, 300); } // 種目間で比べられる得意度（小さいほど得意）
+function meetEntries(e, playerDists) {
+  var m = MEET[e.key], ent = {}, cnt = {}, where = {}, maxEv = meetMaxEv(m), dl = m.dists;
+  dl.forEach(function (d) { ent[d] = []; });
+  var pds = [];
+  normDists(playerDists).forEach(function (d) { if (dl.indexOf(d) >= 0 && pds.indexOf(d) < 0 && pds.length < maxEv && meetPlayerCanEnter(e, d)) pds.push(d); });
+  pds.sort(function (a, b) { return dl.indexOf(a) - dl.indexOf(b); });
+  pds.forEach(function (d) { ent[d].push(G.P); });
+  cnt[G.P] = 99; // 自分の種目は自分で選ぶ（監督は追加しない）
+  function cands(d, ok) {
     var c = [];
-    for (var i = 1; i <= G.N; i++) if (!taken[i] && i !== G.P && G.buin[i][18] < 120 && meetEligible(e, d, i)) c.push(i);
+    for (var i = 1; i <= G.N; i++) if (i !== G.P && ent[d].indexOf(i) < 0 && G.buin[i][18] < 120 && meetEligible(e, d, i) && ok(i)) c.push(i);
+    return c;
+  }
+  function put(d, i) { ent[d].push(i); cnt[i] = (cnt[i] || 0) + 1; (where[i] = where[i] || []).push(d); }
+  if (maxEv <= 1) { // 従来: 1人1種目
+    dl.forEach(function (d) {
+      var c = cands(d, function (i) { return !cnt[i]; });
+      c.sort(function (a, b) { return trackTime(a, d, true, true) - trackTime(b, d, true, true); });
+      while (ent[d].length < 3 && c.length) put(d, c.shift());
+    });
+    return ent;
+  }
+  var cap = Math.min(maxEv, 2);
+  // A: まず各種目の本命2人（1人1種目目）。1枠は「兼ねる選手」用にあけておく
+  dl.forEach(function (d) {
+    var c = cands(d, function (i) { return !cnt[i]; });
     c.sort(function (a, b) { return trackTime(a, d, true, true) - trackTime(b, d, true, true); });
-    while (ent[d].length < 3 && c.length) { var x = c.shift(); ent[d].push(x); taken[x] = 1; }
+    while (ent[d].length < 2 && c.length) put(d, c.shift());
+  });
+  // B: 空いた枠は、隣の種目に出る選手が兼ねる（800+1500、1500+3000/5000）。得意度の高い順
+  dl.forEach(function (d) {
+    var di = dl.indexOf(d);
+    while (ent[d].length < 3) {
+      var c = cands(d, function (i) { return cnt[i] === 1 && cnt[i] < cap && where[i].some(function (w) { return Math.abs(dl.indexOf(w) - di) === 1; }); });
+      if (!c.length) break;
+      c.sort(function (a, b) { return coachScore(a, d) - coachScore(b, d); });
+      put(d, c.shift());
+    }
+  });
+  // C: それでも空くなら、まだどこにも出ていない選手
+  dl.forEach(function (d) {
+    var c = cands(d, function (i) { return !cnt[i]; });
+    c.sort(function (a, b) { return trackTime(a, d, true, true) - trackTime(b, d, true, true); });
+    while (ent[d].length < 3 && c.length) put(d, c.shift());
   });
   return ent;
 }
@@ -80,13 +119,13 @@ function rivalBaseTimes(e, d) { // 相手 fieldN 人の基準タイム(cs)  inde
   }
   return arr;
 }
-function meetStart(e, playerDist) {
+function meetStart(e, playerDists) {
   setShiji();
-  var m = MEET[e.key], ent = meetEntries(e, playerDist);
+  var m = MEET[e.key], ent = meetEntries(e, playerDists);
   var n = meetFieldN(m), nTeams = n / 3;
   var ourSlot = G.ed === "dai" ? G.dai.seed : nTeams;
   var names = rivalNamesN(nTeams, ourSlot);
-  var M = { e: e, m: m, D: {}, playerDist: null, out: { kind: "meet", title: m.name, events: [] } };
+  var M = { e: e, m: m, D: {}, playerDist: null, playerDists: [], out: { kind: "meet", title: m.name, events: [] } };
   m.dists.forEach(function (d) {
     var base = rivalBaseTimes(e, d), field = [];
     for (var k = 1; k <= n; k++) field.push({ team: names[Math.floor((k - 1) / 3) + 1], teamSlot: Math.floor((k - 1) / 3) + 1, who: "", base: base[k] });
@@ -94,10 +133,19 @@ function meetStart(e, playerDist) {
     ent[d].forEach(function (i) { field.push({ team: G.teamName, teamSlot: ourSlot, who: nameOf(i), i: i, me: i === G.P, base: 0 }); });
     var D = { dist: d, field: field, cfg: heatCfg(m, d), stage: 0, alive: field.slice(), rounds: [], done: false, prep: null };
     M.D[d] = D;
-    if (ent[d].indexOf(G.P) >= 0) M.playerDist = d;
+    if (ent[d].indexOf(G.P) >= 0) M.playerDists.push(d);
   });
-  m.dists.forEach(function (d) { if (d !== M.playerDist) while (!M.D[d].done) { meetPrepRound(M.D[d]); meetRunRound(M, M.D[d]); } });
+  M.playerDist = M.playerDists.length ? M.playerDists[0] : null;
+  m.dists.forEach(function (d) { if (M.playerDists.indexOf(d) < 0) while (!M.D[d].done) { meetPrepRound(M.D[d]); meetRunRound(M, M.D[d]); } });
   return M;
+}
+// 自分の次の種目へ進める（なければ false）。1種目目の疲労・調子はそのまま次の種目に持ち越す（trackTime/sijiire は b[21],b[22] を使う）
+function meetAdvance(M) {
+  var k = M.playerDists.indexOf(M.playerDist);
+  if (k < 0 || k + 1 >= M.playerDists.length) return false;
+  M.playerDist = M.playerDists[k + 1];
+  meetPrepRound(M.D[M.playerDist]);
+  return true;
 }
 function roundName(D) { return D.cfg ? (D.stage === 0 ? "予選" : "決勝") : "決勝"; }
 function isHeatRound(D) { return !!D.cfg && D.stage === 0; }
@@ -168,7 +216,7 @@ function meetStandings(D) { // 総合順位: 決勝進出者は決勝タイム�
   return arr;
 }
 function meetFinish(M) {
-  var m = M.m, out = M.out, nextQ = [];
+  var m = M.m, out = M.out, nextQ = [], myRanks = [];
   m.dists.forEach(function (d) {
     var D = M.D[d], arr = meetStandings(D);
     var rows = arr.map(function (en) {
@@ -180,10 +228,11 @@ function meetFinish(M) {
       var uid = G.buin[en.i][0];
       if (m.qualTop && en.rank <= m.qualTop) nextQ.push({ uid: uid, dist: d });
       if (m.qualTime && en.tBest <= m.qualTime[d]) nextQ.push({ uid: uid, dist: d });
-      if (en.me) scoutNote(m, en.rank);
+      if (en.me) myRanks.push(en.rank);
     });
     out.events.push({ dist: d, rows: rows, rounds: D.rounds.map(function (r) { return { name: r.name, heat: r.heat, heats: r.heats.map(function (h) { return { no: h.no, rows: h.rows.map(function (en) { return { team: en.team, who: en.who, me: en.me, i: en.i, s: fmtTime(d, en.t), rank: en.roundRank, adv: en.adv || null }; }) }; }) }; }) });
   });
+  if (myRanks.length) scoutNote(m, Math.min.apply(null, myRanks)); // 2種目に出ても、スカウト評価は良い方の順位1回分
   if (m.next) {
     // 県総体と県通信など、複数大会の出場権を合算する
     var key = "meet_" + m.next, have = G.qual[key] || [];
@@ -191,14 +240,15 @@ function meetFinish(M) {
       if (!have.some(function (x) { return x.uid === e.uid && x.dist === e.dist; })) have.push(e);
     });
     G.qual[key] = have;
-    out.qualMsg = nextQ.some(function (x) { return x.uid === G.buin[G.P][0]; }) ? "★ " + MEET[m.next].name + " の出場権を獲得！" : "";
+    var myUid = G.buin[G.P][0], myQ = nextQ.filter(function (x) { return x.uid === myUid; }).map(function (x) { return DIST_LABEL[x.dist]; });
+    out.qualMsg = myQ.length ? "★ " + MEET[m.next].name + " の出場権を獲得！（" + myQ.join("・") + "）" : "";
   }
   G.entries["done" + M.e.id] = true;
   return out;
 }
-function runMeet(e, playerDist) { // 一括実行（テスト・自動進行用）
-  var M = meetStart(e, playerDist);
-  if (M.playerDist) while (!M.D[M.playerDist].done) meetPlayerRound(M);
+function runMeet(e, playerDists) { // 一括実行（テスト・自動進行用）。playerDists は種目 or 種目の配列
+  var M = meetStart(e, playerDists);
+  if (M.playerDist) do { while (!M.D[M.playerDist].done) meetPlayerRound(M); } while (meetAdvance(M));
   return meetFinish(M);
 }
 // スカウト評価点（中学編のみ）：個人戦の順位・全中出場・駅伝の区間順位
