@@ -194,7 +194,6 @@ function newFiscalYear() {
   while (keep.length < e.teammates + 1) keep.push(makeMember(G.ed, 1));
   setRoster(keep);
   G.edYear++;
-  assignGroups();
   msgs.push("新年度：" + gone + "人が卒業・引退し、新入部員が入部しました");
   G.nyMsg = msgs;
 }

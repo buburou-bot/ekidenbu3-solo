@@ -8,8 +8,11 @@ function buildSchedule(ed) {
   function M(day, key) { L.push({ day: day, kind: "meet", key: key }); }
   function Rd(day, key) { L.push({ day: day, kind: "road", key: key }); }
   if (ed === "chu") {
-    K(109, "800"); K(116, "1500"); K(125, "3000"); K(144, "1500"); K(165, "800"); K(179, "3000");
-    M(200, "chu_ken"); M(231, "chu_zenchu");
+    K(109, "800"); K(116, "1500"); K(125, "3000"); K(144, "1500"); K(165, "800");
+    M(171, "chu_ken");  // 6/20 県総体
+    K(179, "3000");
+    M(200, "chu_tsushin");  // 7/19 県通信陸上
+    M(231, "chu_zenchu");  // 8/19 全中
     K(256, "3000"); K(266, "1500"); K(277, "800"); K(291, "5000");
     E(305, "chu_ken"); K(327, "3000"); E(347, "chu_zen");
     Rd(25, "chu_xc"); K(53, "1500"); K(73, "3000");
@@ -72,11 +75,14 @@ function newGame(sei, mei, school) {
   G.log = [];
   return G;
 }
-function coachRotation() { // 監督のローテ：スピ→スタ→精神→スタ→スピ、強度はチーム平均能力で決定
-  var sum = 0, n = 0;
-  for (var i = 1; i <= G.N; i++) if (i !== G.P) { sum += sumStat(i) / 3; n++; }
-  var lv = Math.max(1, Math.min(4, Math.floor((sum / Math.max(1, n) + 20) / 100) + 1));
-  return [lv, 4 + lv, 8 + lv, 4 + lv, lv];
+function coachTypeToday() { // 監督の種目ローテ：スピ→スタ→精神→スタ→スピ
+  return [0, 1, 2, 1, 0][G.coachPtr % 5];
+}
+function coachMenuFor(i) { // その部員の今の能力に合った強度（1〜4）を選ぶ
+  var typ = coachTypeToday();
+  var st = 11 + typ;
+  var lv = Math.max(1, Math.min(4, Math.floor((G.buin[i][st] + 20) / 100) + 1));
+  return { type: "menu", reb: typ * 4 + lv };
 }
 function startEdition(ed, player, teamName) {
   var e = ED[ed];
@@ -95,7 +101,6 @@ function startEdition(ed, player, teamName) {
   G.entries = {}; G.qual = {}; G.pref = {};
   if (!G.reki[ed]) G.reki[ed] = {};
   if (ed === "dai") initLeague();
-  assignGroups();
   G.career.push({ ed: ed, team: teamName, year: G.year });
   tyouseiire();
 }
@@ -107,15 +112,6 @@ function setRoster(mem) {
   G.buin = [null].concat(mem);
   G.N = mem.length;
   for (var i = 1; i <= G.N; i++) if (G.buin[i] === player) G.P = i;
-}
-function assignGroups() { // 監督の区分け：能力上位半分が1軍
-  var idx = [];
-  for (var i = 1; i <= G.N; i++) if (i !== G.P) idx.push(i);
-  idx.sort(function (a, b) { return sumStat(b) - sumStat(a); });
-  idx.forEach(function (i, r) {
-    var b = G.buin[i]; var g = r < Math.ceil(idx.length / 2) ? 1 : 2;
-    b[20] = g; if (b[28] !== 0 && b[18] < 120) b[28] = g;
-  });
 }
 function sumStat(i) { var b = G.buin[i]; return b[11] + b[12] + b[13]; }
 
@@ -134,16 +130,13 @@ function teamName36(t) { return t === 36 ? G.teamName : ORIG.daikijo[t][0]; }
 
 // ---------------- 1日の練習 ----------------
 // menu: { type:"rote" } | { type:"menu", reb:1..12 } | { type:"rest" }
-function coachMenuToday() {
+function isCoachRestDay() {
   var next = nextEvent(true);
-  if (G.day % 7 === 0 || (next && next.daysTo === 1)) return { type: "rest" };
-  var rot = coachRotation();
-  var reb = rot[G.coachPtr % rot.length];
-  return { type: "rote", reb: reb };
+  return G.day % 7 === 0 || (next && next.daysTo === 1);
 }
 function trainDay(playerMenu) {
-  var team = coachMenuToday();
-  if (team.type === "rote") G.coachPtr++;
+  var teamRest = isCoachRestDay();
+  if (!teamRest) G.coachPtr++;
   var pm = playerMenu || { type: "rote" };
   if (pm.type === "rote") {
     pm = { type: "rote", reb: G.kihon[G.kihon[25] + 25] };
@@ -151,24 +144,24 @@ function trainDay(playerMenu) {
   }
   var menus = [];
   for (var i = 1; i <= G.N; i++) {
-    var m = (i === G.P) ? pm : team; menus[i] = m;
+    var m = (i === G.P) ? pm : (teamRest ? { type: "rest" } : coachMenuFor(i));
+    menus[i] = m;
     if (m.type === "rest") { kyuyobi(i); continue; }
     var b = G.buin[i];
+    // b[28]==0 はケガ等による休み（1軍/2軍の区分は廃止。練習はすべて原作の1軍式 itigun）
     if (b[28] == 0) yasumiire(i);
-    else if (b[28] == 1) { itigun(i, m.reb); if (m.type === "menu") extraFatigue(i, m.reb, 1); rezohantei(i, m.reb); kegahantei(i); }
-    else if (b[28] == 2) { nigun(i, m.reb); if (m.type === "menu") extraFatigue(i, m.reb, 2); rezohantei(i, m.reb); kegahantei(i); }
+    else { itigun(i, m.reb); if (m.type === "menu") extraFatigue(i, m.reb, 1); rezohantei(i, m.reb); kegahantei(i); }
   }
   for (i = 1; i <= G.N; i++) if (menus[i].type !== "rest") kojiren(i);
   jikohantei();
   nextDay();
-  return team;
+  return teamRest ? { type: "rest" } : { type: "menu" };
 }
 function nextDay() {
   G.day++;
   if (G.day === 366) { G.day = 1; G.year++; }
   if (G.day === 91 && G.lastNY !== G.year) newFiscalYear();
   tyouseiire();
-  if (G.day % 7 === 1) assignGroups();
 }
 function afterRace() { G.day++; if (G.day === 366) { G.day = 1; G.year++; } herasiire(); if (G.day === 91 && G.lastNY !== G.year) newFiscalYear(); tyouseiire(); }
 

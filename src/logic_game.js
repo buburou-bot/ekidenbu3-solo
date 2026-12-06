@@ -91,7 +91,10 @@ function ekidenSpec(key) {
 
 // ---------------- 個人戦（原作インカレ式 / クロカン・ハーフ式） ----------------
 var MEET = {
-  chu_ken: { name: "県中学総体", dists: ["800", "1500", "3000"], lvl: 0.07, qualTop: 8, next: "chu_zenchu" },
+  // 全中標準記録（2026年男子）：800 1'59''00 / 1500 4'06''50 / 3000 8'55''50
+  // 出典: 全国中学校陸上選手権2026年標準記録（陸上競技モバイル / 月刊陸上競技）
+  chu_ken: { name: "県中学総体", dists: ["800", "1500", "3000"], lvl: 0.07, next: "chu_zenchu", qualTime: { "800": 11900, "1500": 24650, "3000": 53550 } },
+  chu_tsushin: { name: "県通信陸上", dists: ["800", "1500", "3000"], lvl: 0.07, next: "chu_zenchu", qualTime: { "800": 11900, "1500": 24650, "3000": 53550 } },
   chu_zenchu: { name: "全日本中学校選手権（全中）", dists: ["800", "1500", "3000"], lvl: 0.0, needQual: true },
   kou_ken: { name: "県高校総体", dists: ["800", "1500", "5000"], lvl: 0.05, qualTop: 6, next: "kou_chiku" },
   kou_chiku: { name: "地区高校総体", dists: ["800", "1500", "5000"], lvl: 0.025, qualTop: 6, next: "kou_ih", needQual: true },

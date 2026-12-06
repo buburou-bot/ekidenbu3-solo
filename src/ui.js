@@ -11,7 +11,6 @@ function bar(v, cap, max) { max = max || 500; return '<span class="bar"><i class
 function condVal(b) { return (100 - b[21] - b[23]) / 2 - b[22] + 5; }
 function condBar(b) { var v = Math.max(0, Math.min(100, condVal(b))); var col = v > 60 ? "#2e8b57" : v > 35 ? "#d4a017" : "#c0392b"; return '<span class="bar"><i style="width:' + v + "%;background:" + col + '"></i></span> ' + Math.round(v); }
 function kegaSpan(b) { var k = kegaaru[Math.max(0, Math.min(7, Math.floor(b[18] / 30)))]; return '<span style="font-weight:bold;color:#' + ("000000" + kegairo[Math.max(0, Math.min(7, Math.floor(b[18] / 30)))].toString(16)).slice(-6) + '">' + k + "</span>"; }
-function groupName(g) { return ["休み", "1軍", "2軍"][g] || "-"; }
 function dateStr() { return yearStr(G.year) + hidukeire(G.day); }
 function pbStr(b, d) { var ix = PB_IDX[d]; var t = b[ix[0]]; if (d === "half") return t >= 35999 ? "--" : roadire(t); return t >= 599999 ? "--" : trackire(t); }
 function edDists() { return { chu: ["800", "1500", "3000", "5000"], kou: ["800", "1500", "5000", "10000", "half"], dai: ["800", "1500", "5000", "10000", "half"], sha: ["800", "1500", "5000", "10000", "half"] }[G.ed]; }
@@ -51,7 +50,7 @@ function viewTitle() {
     '<div class="card center"><p class="big">駅伝部ゲーム3　ひとり立ち編</p><p>原作「駅伝部ゲーム3 ver.1.00」の練習・レース計算式をそのまま使い、<br>自分ひとりの選手として 中学 → 高校 → 大学 → 社会人 の陸上人生を走るゲームです。</p>' +
     '<p><button class="b" onclick="go(\'new\')">はじめから</button> <button class="b sec" onclick="go(\'load\')">つづきから</button></p></div>' +
     '<div class="card"><h3>あそびかた</h3><ul class="small" style="line-height:1.7">' +
-    '<li>毎日の練習メニュー（ローテ／スピ・スタ・精神 1〜4／休養日）を選んで「1日すすめる」。チームメイトは監督（自動）が練習させます。</li>' +
+    '<li>毎日の練習メニュー（ローテ／スピ・スタ・精神 1〜4／休養日）を選んで「1日すすめる」。自分以外の部員は、監督が各自の能力に合った強度の練習をつけます。</li>' +
     '<li>1〜4 の数字が大きいほど練習の目標値が高く、能力が高い人ほど伸びます（原作と同じ）。疲労がたまると調子が落ち、ケガもしやすくなります。</li>' +
     '<li>記録会（800m〜ハーフ）、個人戦（総体・全中・インターハイ・インカレ等）、クロカン・ハーフ、駅伝に出場します。駅伝のオーダーは監督が決めますが、選ばれたら自分の区間を変えられます。</li>' +
     '<li>中学生編・高校生編はチームメイト10人、大学編・社会人編は原作と同じ24人体制です。</li>' +
@@ -61,7 +60,7 @@ function viewNew() {
   return '<header><span class="ttl">はじめから</span></header><div class="wrap"><div class="card">' +
     '<p>姓 <input type="text" id="nsei" value="走井" size="8"> 名 <input type="text" id="nmei" value="一人" size="8"></p>' +
     '<p>中学校名 <input type="text" id="nschool" value="桜ヶ丘中" size="12"></p>' +
-    '<p class="small">チームメイトの名前はランダムに決まります。能力はランダム（中1・スピ/スタ/精神 20〜49）。</p>' +
+    '<p class="small">チームメイトの名前はランダムに決まります。能力もランダムです。</p>' +
     '<button class="b" onclick="startNew()">入部する</button> <button class="b sec" onclick="go(\'title\')">戻る</button></div></div>';
 }
 function startNew() {
@@ -115,7 +114,7 @@ function playerCard(i) {
   var h = '<div class="big">' + esc(b[1] + " " + b[2]) + ' <span class="small">' + ED[G.ed].gradeLabel(Math.min(b[7], ED[G.ed].years)) + "　" + b[4] + "cm " + b[5] + "kg　" + PREF[b[6]] + "出身　性格：" + SEIKAKU[b[24]] + "</span></div>";
   h += "<table>";
   [["スピード", 11], ["スタミナ", 12], ["精神力", 13]].forEach(function (x) {
-    h += "<tr><td>" + x[0] + "</td><td>" + gradeSpan(b[x[1]]) + '</td><td class="n">' + b[x[1]].toFixed(1) + "</td><td>" + bar(b[x[1]], b[x[1] + 3]) + '</td><td class="small">限界 ' + Math.floor(b[x[1] + 3]) + "</td></tr>";
+    h += "<tr><td>" + x[0] + "</td><td>" + gradeSpan(b[x[1]]) + "</td></tr>";
   });
   h += "</table>";
   h += '<div style="margin-top:6px">調子 ' + condBar(b) + "　疲労 " + Math.round(b[21]) + "　故障度 " + kegaSpan(b) + (b[18] > 119 ? '　<span class="ev">ケガ中（あと約' + b[19] + "日）</span>" : "") +
@@ -125,10 +124,9 @@ function playerCard(i) {
 function viewMain() {
   var b = me(), ev = todaysEvent();
   var h = '<div class="row"><div class="col"><div class="card"><h3>自分</h3>' + playerCard(G.P);
-  h += '<div style="margin-top:8px">区分 <select onchange="setGroup(+this.value)">' + [1, 2, 0].map(function (g) { return '<option value="' + g + '"' + (b[28] == g ? " selected" : "") + ">" + groupName(g) + "</option>"; }).join("") + "</select>" +
-    '　自主練 <select onchange="me()[30]=+this.value;me()[29]=+this.value;render()">' + [1, 2, 3, 4, 5, 6, 7].map(function (k) { return '<option value="' + k + '"' + (b[30] == k ? " selected" : "") + ">" + koremoji[k] + "</option>"; }).join("") + "</select>" +
+  h += '<div style="margin-top:8px">自主練 <select onchange="me()[30]=+this.value;me()[29]=+this.value;render()">' + [1, 2, 3, 4, 5, 6, 7].map(function (k) { return '<option value="' + k + '"' + (b[30] == k ? " selected" : "") + ">" + koremoji[k] + "</option>"; }).join("") + "</select>" +
     '　レース指示 <select onchange="me()[31]=+this.value">' + [0, 1, 2, 3].map(function (k) { return '<option value="' + k + '"' + (b[31] == k ? " selected" : "") + ">" + sijimoji[k] + "</option>"; }).join("") + "</select></div>";
-  h += '<div class="small" style="margin-top:4px">1軍は目標値が高く伸びやすい（疲労も多い）、2軍は軽め。ケガ中は「リハ」で回復が早まります。</div>';
+  h += '<div class="small" style="margin-top:4px">ケガ中は「リハ」で回復が早まります。チームメイトは監督が、各自の能力に合った強度の練習をつけます。</div>';
   h += '<div style="margin-top:6px" class="small">自己ベスト：' + edDists().concat(G.ed === "chu" ? [] : (b[63] < 599999 ? ["3000"] : [])).map(function (d) { return DIST_LABEL[d] + " " + pbStr(b, d); }).join("　") + "</div>";
   h += "</div></div>";
   // 練習
@@ -158,7 +156,6 @@ function viewMain() {
   h += "</div></div>";
   return h;
 }
-function setGroup(g) { var b = me(); b[28] = g; if (g > 0) b[20] = g; render(); }
 function advance(n) {
   var sel = UI.menu || { type: "rote" }, done = 0, log0 = G.log.length;
   var startInj = me()[18] > 119;
@@ -176,13 +173,13 @@ function advance(n) {
 
 // ---------------- 部員 ----------------
 function viewTeam() {
-  var h = '<div class="card"><h3>部員一覧（' + G.N + "人）</h3><div class=\"scroll\"><table><tr><th>名前</th><th>学年</th><th>区分</th><th>スピ</th><th>スタ</th><th>精神</th><th>調子</th><th>故障</th>";
+  var h = '<div class="card"><h3>部員一覧（' + G.N + "人）</h3><div class=\"scroll\"><table><tr><th>名前</th><th>学年</th><th>スピ</th><th>スタ</th><th>精神</th><th>調子</th><th>故障</th>";
   var ds = edDists(); ds.forEach(function (d) { h += "<th>" + DIST_LABEL[d] + "</th>"; });
   h += "<th>駅伝</th></tr>";
   for (var i = 1; i <= G.N; i++) {
     var b = G.buin[i];
-    h += '<tr class="' + (i === G.P ? "me" : "") + '" style="cursor:pointer" onclick="UI.memSel=' + i + ';render()"><td>' + esc(b[1] + " " + b[2]) + "</td><td>" + ED[G.ed].gradeLabel(b[7]) + "</td><td>" + groupName(b[28]) + "</td>" +
-      [11, 12, 13].map(function (k) { return "<td>" + gradeSpan(b[k]) + " " + Math.floor(b[k]) + "</td>"; }).join("") +
+    h += '<tr class="' + (i === G.P ? "me" : "") + '" style="cursor:pointer" onclick="UI.memSel=' + i + ';render()"><td>' + esc(b[1] + " " + b[2]) + "</td><td>" + ED[G.ed].gradeLabel(b[7]) + "</td>" +
+      [11, 12, 13].map(function (k) { return "<td>" + gradeSpan(b[k]) + "</td>"; }).join("") +
       '<td class="n">' + Math.round(condVal(b)) + "</td><td>" + kegaSpan(b) + (b[18] > 119 ? "(" + b[19] + ")" : "") + "</td>" +
       ds.map(function (d) { return "<td>" + pbStr(b, d) + "</td>"; }).join("") + '<td class="n">' + b[51] + "回</td></tr>";
   }
@@ -263,8 +260,8 @@ function viewSet() {
   var K = G.kihon;
   function chk(i, label) { return '<p><label><input type="checkbox" ' + (K[i] == 1 ? "checked" : "") + ' onchange="G.kihon[' + i + ']=this.checked?1:0"> ' + label + "</label></p>"; }
   var h = '<div class="card"><h3>自動設定</h3>' +
-    chk(14, "ケガ中は記録会を自動で欠場する") + chk(17, "ケガをしたら自主練を自動で「リハ」にする") + chk(18, "ケガ中は区分を自動で「休み」にする") +
-    chk(15, "ケガが治ったら区分を自動で「1軍」に戻す") + chk(16, "ケガが治ったら自主練を元に戻す") +
+    chk(14, "ケガ中は記録会を自動で欠場する") + chk(17, "ケガをしたら自主練を自動で「リハ」にする") + chk(18, "ケガ中は自動で休む") +
+    chk(15, "ケガが治ったら自動で練習に戻す") + chk(16, "ケガが治ったら自主練を元に戻す") +
     '<p>調子バーが低い日は自動で休む：<select onchange="G.kihon[20]=+this.value">' + [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(function (v) { return '<option value="' + v + '"' + (K[20] == v ? " selected" : "") + ">" + (v === 0 ? "しない" : "調子 " + (v * 12 - 73) + " 未満") + "</option>"; }).join("") + "</select></p>" +
     '<p>故障度がこれ以上なら強制的に休み：<select onchange="G.kihon[22]=+this.value">' + [3, 4, 5, 6, 7].map(function (v) { return '<option value="' + v + '"' + (K[22] == v ? " selected" : "") + ">" + kegaaru[v] + "（" + v * 30 + "〜）</option>"; }).join("") + "</select></p></div>";
   h += '<div class="card"><h3>ローテ（1〜5番目のメニュー）</h3>';
@@ -335,6 +332,9 @@ function raceMeet(r) {
   var e = r.e, m = MEET[e.key], b = me();
   if (r.stage === "pre") {
     var h = '<div class="card"><h3>' + esc(m.name) + "</h3><p>出場する種目を選んでください（各校1種目3人まで。残りの枠は監督が決めます）。</p>";
+    if (m.qualTime) {
+      h += '<p class="small">全中標準記録（2026年男子）：' + m.dists.map(function (d) { return DIST_LABEL[d] + " " + fmtTime(d, m.qualTime[d]); }).join("　") + "　（この記録以内で全中出場）</p>";
+    }
     var any = false;
     m.dists.forEach(function (d) {
       var ok = meetEligible(e, d, G.P) && b[18] < 180;

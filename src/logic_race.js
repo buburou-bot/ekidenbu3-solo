@@ -73,12 +73,18 @@ function runMeet(e, playerDist) {
         if (pb) { G.buin[r.i][22] -= 5; rekidaiAdd(r.i, d, r.t); } // 原作 rekiinka: 自己新で調子-5
         addHist(r.i, m.name + "　" + DIST_LABEL[d], r.s, r.rank + "位" + (pb ? "（自己新）" : ""));
         if (m.qualTop && r.rank <= m.qualTop) nextQ.push({ uid: G.buin[r.i][0], dist: d });
+        if (m.qualTime && r.t <= m.qualTime[d]) nextQ.push({ uid: G.buin[r.i][0], dist: d });
       }
     });
     out.events.push({ dist: d, rows: arr });
   });
   if (m.next) {
-    G.qual["meet_" + m.next] = nextQ;
+    // 県総体と県通信など、複数大会の出場権を合算する
+    var key = "meet_" + m.next, have = G.qual[key] || [];
+    nextQ.forEach(function (e) {
+      if (!have.some(function (x) { return x.uid === e.uid && x.dist === e.dist; })) have.push(e);
+    });
+    G.qual[key] = have;
     out.qualMsg = nextQ.some(function (x) { return x.uid === G.buin[G.P][0]; }) ? "★ " + MEET[m.next].name + " の出場権を獲得！" : "";
   }
   G.entries["done" + e.id] = true;
