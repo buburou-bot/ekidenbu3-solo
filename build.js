@@ -1,5 +1,5 @@
 const fs=require('fs');
-const files=['data_orig.js','logic_core.js','logic_game.js','logic_flow.js','logic_race.js','logic_ekiden.js','ui.js'];
+const files=['data_orig.js','data_pref.js','logic_core.js','logic_game.js','logic_flow.js','logic_race.js','logic_ekiden.js','ui.js'];
 const js=files.map(f=>'// ===== '+f+'\n'+fs.readFileSync(__dirname+'/src/'+f,'utf8')).join('\n');
 const css=fs.readFileSync(__dirname+'/src/ui.css','utf8');
 const html=`<!DOCTYPE html>

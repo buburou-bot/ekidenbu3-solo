@@ -1,7 +1,7 @@
 // =====================================================================
 //  画面（UI）
 // =====================================================================
-var UI = { scr: "title", tab: "main", race: null, sub: null, msgs: [], ekView: null, recTab: "pb", memSel: 0, kiroSort: 1, meetTab: 0 };
+var UI = { scr: "title", tab: "main", race: null, sub: null, msgs: [], ekView: null, recTab: "pb", memSel: 0, kiroSort: 1, meetTab: 0, offerSel: -1 };
 var PREF = [null,"北海道","青森","岩手","宮城","秋田","山形","福島","茨城","栃木","群馬","埼玉","千葉","東京","神奈川","新潟","富山","石川","福井","山梨","長野","岐阜","静岡","愛知","三重","滋賀","京都","大阪","兵庫","奈良","和歌山","鳥取","島根","岡山","広島","山口","徳島","香川","愛媛","高知","福岡","佐賀","長崎","熊本","大分","宮崎","鹿児島","沖縄"];
 var SAVE_KEY = "ekidenbu3_solo_slot";
 function $(id) { return document.getElementById(id); }
@@ -60,14 +60,16 @@ function viewNew() {
   return '<header><span class="ttl">はじめから</span></header><div class="wrap"><div class="card">' +
     '<p>姓 <input type="text" id="nsei" value="走井" size="8"> 名 <input type="text" id="nmei" value="一人" size="8"></p>' +
     '<p>中学校名 <input type="text" id="nschool" value="桜ヶ丘中" size="12"></p>' +
-    '<p class="small">チームメイトの名前はランダムに決まります。能力もランダムです。</p>' +
+    '<p>都道府県 <select id="npref">' + PREFDATA.slice(1).map(function (p, k) { return '<option value="' + (k + 1) + '"' + (k + 1 === 13 ? " selected" : "") + ">" + p.n + "</option>"; }).join("") + "</select></p>" +
+    '<p class="small">県総体・県通信・県駅伝などで対戦する選手は、選んだ都道府県の実際のレベル（2025年の記録）に合わせたタイムで走ります。強い県ほど予選を突破するのも大変です。チームメイトの名前・能力はランダムです。</p>' +
     '<button class="b" onclick="startNew()">入部する</button> <button class="b sec" onclick="go(\'title\')">戻る</button></div></div>';
 }
 function startNew() {
   var sei = $("nsei").value.trim() || "走井", mei = $("nmei").value.trim() || "一人", sc = $("nschool").value.trim() || "桜ヶ丘中";
-  newGame(sei, mei, sc);
+  var pid = +$("npref").value || 13;
+  newGame(sei, mei, sc, pid);
   UI.scr = "game"; UI.tab = "main"; UI.race = null;
-  UI.msgs = [sc + " 陸上部（駅伝部）に入部しました！　中学生編スタート"];
+  UI.msgs = [prefName(pid) + "の " + sc + " 陸上部（駅伝部）に入部しました！　中学生編スタート"];
   render();
 }
 function viewLoad() {
@@ -82,7 +84,7 @@ function viewLoad() {
 // ---------------- ゲーム画面 ----------------
 function headerHtml() {
   var b = me(), nx = nextEvent();
-  return '<header><span class="ttl">' + esc(G.teamName) + "</span><span>" + ED[G.ed].name + "　" + ED[G.ed].gradeLabel(b[7]) + "</span><span>" + dateStr() + "</span>" +
+  return '<header><span class="ttl">' + esc(G.teamName) + "</span><span>" + prefName(G.prefId) + "　" + ED[G.ed].name + "　" + ED[G.ed].gradeLabel(b[7]) + "</span><span>" + dateStr() + "</span>" +
     (nx ? '<span class="sub">次：' + esc(eventLabel(nx.ev)) + "（" + (nx.daysTo === 0 ? "今日" : "あと" + nx.daysTo + "日") + "）</span>" : "") + "</header>";
 }
 function viewGame() {
@@ -327,11 +329,49 @@ function raceKiroku(r) {
   rows.forEach(function (x) { h += '<tr class="' + (x.me ? "me" : "") + '"><td class="n">' + x.rank + "</td><td>" + esc(x.name) + "</td><td>" + x.gr + "</td><td>" + x.s + "</td><td>" + (x.pb ? '<span class="ev">自己新</span>' : "") + "</td></tr>"; });
   return h + '</table><p><button class="b" onclick="finishRace()">練習にもどる</button></p></div>';
 }
-// 個人戦
+// 個人戦（800/1500など予選のある種目は 予選 → 決勝 を1ラウンドずつ、レース指示を選んで走る）
+function meetEnter(d) {
+  var r = UI.race; r.M = meetStart(r.e, d); r.stage = "round"; UI.meetTab = 0; UI.meetOther = 0;
+  meetPrepRound(r.M.D[r.M.playerDist]); render();
+}
+function meetSkip() { var r = UI.race; r.M = meetStart(r.e, null); r.res = meetFinish(r.M); r.stage = "res"; UI.meetTab = 0; render(); }
+function meetGo() {
+  var r = UI.race, D = r.M.D[r.M.playerDist];
+  r.rres = meetPlayerRound(r.M); r.rname = r.rres.name; r.stage = "rres"; render();
+}
+function meetAfter() {
+  var r = UI.race, D = r.M.D[r.M.playerDist];
+  if (D.done) { r.res = meetFinish(r.M); r.stage = "res"; UI.meetTab = 0; }
+  else if (!D.field.some(function (en) { return en.me && en.adv; })) { r.res = meetFinish(r.M); r.stage = "res"; UI.meetTab = 0; }
+  else { meetPrepRound(D); r.stage = "round"; }
+  UI.scrollTop = true; render();
+}
+function meetSetShiji(v) { me()[31] = +v; setShiji(); render(); }
+function meetShijiSel() {
+  return 'レース指示 <select onchange="meetSetShiji(this.value)">' + [0, 1, 2, 3].map(function (k) { return '<option value="' + k + '"' + (me()[31] == k ? " selected" : "") + ">" + sijimoji[k] + "</option>"; }).join("") + "</select>";
+}
+function heatTable(hd, dist, showSeed) {
+  var h = "<table><tr><th>" + (showSeed ? "" : "着") + "</th><th>チーム</th><th>選手</th><th>" + (showSeed ? "予想" : "記録") + "</th>" + (showSeed ? "" : "<th></th>") + "</tr>";
+  hd.forEach(function (x, k) {
+    h += '<tr class="' + (x.me ? "me" : x.i ? "ours" : "") + '"><td class="n">' + (showSeed ? "" : x.rank) + "</td><td>" + esc(x.team) + "</td><td>" + esc(x.who || "") + "</td><td>" + x.s + "</td>" +
+      (showSeed ? "" : "<td>" + (x.adv === "auto" ? '<span class="ev">Q</span>' : x.adv === "q" ? '<span class="ev">q</span>' : "") + "</td>") + "</tr>";
+  });
+  return h + "</table>";
+}
+function roundsHtml(rounds, dist) {
+  var h = "";
+  rounds.forEach(function (rd) {
+    h += "<details" + (rd.heat ? "" : "") + '><summary><b>' + rd.name + (rd.heat ? "（各組 上位着順 Q ＋ 全体タイム順 q で決勝へ）" : "") + "</b></summary>";
+    rd.heats.forEach(function (hd) { h += (rd.heat ? "<p class=\"small\">第" + hd.no + "組</p>" : "") + heatTable(hd.rows, dist, false); });
+    h += "</details>";
+  });
+  return h;
+}
 function raceMeet(r) {
   var e = r.e, m = MEET[e.key], b = me();
   if (r.stage === "pre") {
-    var h = '<div class="card"><h3>' + esc(m.name) + "</h3><p>出場する種目を選んでください（各校1種目3人まで。残りの枠は監督が決めます）。</p>";
+    var h = '<div class="card"><h3>' + esc(m.name) + "</h3><p>出場する種目を選んでください（各校1種目3人まで。残りの枠は監督が決めます）。" + (m.heats ? "800m・1500mは予選 → 決勝で、ラウンドごとにレース指示を決められます。" : "") + "</p>";
+    if (m.prefLevel) h += '<p class="small">対戦相手は ' + esc(prefName(G.prefId)) + " の実際のレベルに合わせたタイムです。</p>";
     if (m.qualTime) {
       h += '<p class="small">全中標準記録（2026年男子）：' + m.dists.map(function (d) { return DIST_LABEL[d] + " " + fmtTime(d, m.qualTime[d]); }).join("　") + "　（この記録以内で全中出場）</p>";
     }
@@ -339,21 +379,53 @@ function raceMeet(r) {
     m.dists.forEach(function (d) {
       var ok = meetEligible(e, d, G.P) && b[18] < 180;
       if (ok) any = true;
-      h += "<p>" + DIST_LABEL[d] + "　予想 " + fmtTime(d, trackTime(G.P, d, true, true)) + "　自己ベスト " + pbStr(b, d) + " " + (ok ? '<button class="b" onclick="UI.race.res=runMeet(UI.race.e,\'' + d + '\');UI.race.stage=\'res\';UI.meetTab=0;render()">この種目に出る</button>' : '<span class="small">（' + (m.needQual ? "出場権なし" : "出場不可") + "）</span>") + "</p>";
+      h += "<p>" + DIST_LABEL[d] + "　予想 " + fmtTime(d, trackTime(G.P, d, true, true)) + "　自己ベスト " + pbStr(b, d) + " " + (ok ? '<button class="b" onclick="meetEnter(\'' + d + '\')">この種目に出る</button>' : '<span class="small">（' + (m.needQual ? "出場権なし" : "出場不可") + "）</span>") + "</p>";
     });
     if (!any) h += '<p class="small">今回は出場できません。応援にまわります。</p>';
-    return h + "<p>" + shijiSel() + '</p><button class="b sec" onclick="UI.race.res=runMeet(UI.race.e,null);UI.race.stage=\'res\';UI.meetTab=0;render()">出場しない（応援）</button></div>';
+    return h + '<button class="b sec" onclick="meetSkip()">出場しない（応援）</button></div>';
+  }
+  if (r.stage === "round") {
+    var D = r.M.D[r.M.playerDist], hs = D.prep.heats, mine = null, hn = 0;
+    hs.forEach(function (hd, k) { if (hd.some(function (en) { return en.me; })) { mine = hd; hn = k + 1; } });
+    setShiji();
+    var heat = isHeatRound(D), rn = roundName(D);
+    var h3 = '<div class="card"><h3>' + esc(m.name) + "　" + DIST_LABEL[D.dist] + (D.cfg ? "　" + rn : "") + "</h3>" + playerCard(G.P);
+    if (heat) h3 += '<p class="small">予選 ' + hs.length + "組（各組" + D.cfg.auto + "着＋タイム上位で計" + D.cfg.total + "人が決勝へ）。あなたは 第" + hn + "組。</p>";
+    else if (D.cfg) h3 += '<p class="small">決勝（' + D.alive.length + "人）。</p>";
+    h3 += "<p>予想タイム：" + fmtTime(D.dist, trackTime(G.P, D.dist, true, true)) + "　自己ベスト：" + pbStr(b, D.dist) + "</p>";
+    h3 += (heat || D.cfg ? '<p class="small">' + (heat ? "第" + hn + "組" : "決勝") + " の出走者</p>" : '<p class="small">出走者</p>');
+    h3 += heatTable(mine.slice().sort(function (a, c) { return (a.seed || a.base || 0) - (c.seed || c.base || 0); }).map(function (en) { return { team: en.team, who: en.who, me: en.me, i: en.i, s: fmtTime(D.dist, en.seed || en.base || trackTime(G.P, D.dist, true, true)) }; }), D.dist, true);
+    h3 += "<p>" + meetShijiSel() + (D.cfg ? '<span class="small">　（' + rn + "の指示。ラウンドごとに変えられます）</span>" : "") + "</p>";
+    if (b[18] > 119) h3 += '<p class="ev">ケガ中です。無理をするとケガが悪化することがあります。</p>';
+    return h3 + '<button class="b" onclick="meetGo()">' + (D.cfg ? rn : "レース") + "にスタート</button></div>";
+  }
+  if (r.stage === "rres") {
+    var D2 = r.M.D[r.M.playerDist], rr = r.rres, mineH = null;
+    rr.heats.forEach(function (hd) { if (hd.rows.some(function (x) { return x.me; })) mineH = hd; });
+    var h4 = '<div class="card"><h3>' + esc(m.name) + "　" + DIST_LABEL[D2.dist] + (D2.cfg ? "　" + rr.name : "") + " 結果</h3>";
+    var mr = mineH.rows.filter(function (x) { return x.me; })[0];
+    if (rr.heat) {
+      h4 += "<p>第" + mineH.no + "組 " + mr.rank + "着　" + fmtTime(D2.dist, D2.field.filter(function (x) { return x.me; })[0].t) + "　" + (mr.adv ? '<span class="ev">決勝進出！</span>' : '<span class="small">予選敗退</span>') + "</p>";
+      h4 += "<p class=\"small\">第" + mineH.no + "組</p>" + heatTable(mineH.rows.map(function (en) { return { team: en.team, who: en.who, me: en.me, i: en.i, s: fmtTime(D2.dist, en.t), rank: en.roundRank, adv: en.adv }; }), D2.dist, false);
+      h4 += "<details><summary>他の組の結果</summary>" + rr.heats.filter(function (x) { return x !== mineH; }).map(function (hd) { return '<p class="small">第' + hd.no + "組</p>" + heatTable(hd.rows.map(function (en) { return { team: en.team, who: en.who, me: en.me, i: en.i, s: fmtTime(D2.dist, en.t), rank: en.roundRank, adv: en.adv }; }), D2.dist, false); }).join("") + "</details>";
+    } else {
+      h4 += "<p>" + mr.rank + "位　" + fmtTime(D2.dist, D2.field.filter(function (x) { return x.me; })[0].t) + "</p>";
+    }
+    var cont = !D2.done && D2.field.some(function (en) { return en.me && en.adv; });
+    return h4 + '<p><button class="b" onclick="meetAfter()">' + (cont ? "決勝へ" : "総合結果を見る") + "</button></p></div>";
   }
   var res = r.res, h2 = '<div class="card"><h3>' + esc(res.title) + " 結果</h3>" + (res.qualMsg ? '<p class="ev">' + esc(res.qualMsg) + "</p>" : "");
   var myEv = -1; res.events.forEach(function (ev, k) { if (ev.rows.some(function (x) { return x.me; })) myEv = k; });
   h2 += '<div class="tabs2">' + res.events.map(function (ev, k) { return '<button class="b ' + (UI.meetTab === k ? "" : "sec") + '" onclick="UI.meetTab=' + k + ';render()">' + DIST_LABEL[ev.dist] + (k === myEv ? "★" : "") + "</button>"; }).join("") + "</div>";
   var ev = res.events[UI.meetTab] || res.events[0];
-  h2 += "<table><tr><th>順</th><th>チーム</th><th>選手</th><th>記録</th></tr>";
+  h2 += "<table><tr><th>順</th><th>チーム</th><th>選手</th><th>記録</th><th></th></tr>";
   ev.rows.forEach(function (x, k) {
     if (k >= 24 && !x.i) return;
-    h2 += '<tr class="' + (x.me ? "me" : x.i ? "ours" : "") + '"><td class="n">' + x.rank + "</td><td>" + esc(x.team) + "</td><td>" + esc(x.who || "") + "</td><td>" + x.s + "</td></tr>";
+    h2 += '<tr class="' + (x.me ? "me" : x.i ? "ours" : "") + '"><td class="n">' + x.rank + "</td><td>" + esc(x.team) + "</td><td>" + esc(x.who || "") + '</td><td>' + x.s + '</td><td class="small">' + (x.note || "") + "</td></tr>";
   });
-  return h2 + '</table><p class="small">上位24人＋自チームを表示</p><p><button class="b" onclick="finishRace()">練習にもどる</button></p></div>';
+  h2 += '</table><p class="small">上位24人＋自チームを表示（予選敗退者は予選タイム順）</p>';
+  if (ev.rounds.length > 1 || ev.rounds[0] && ev.rounds[0].heat) h2 += roundsHtml(ev.rounds, ev.dist);
+  return h2 + '<p><button class="b" onclick="finishRace()">練習にもどる</button></p></div>';
 }
 // クロカン・ハーフ
 function raceRoad(r) {
@@ -421,14 +493,24 @@ function viewGraduate() {
   var h = '<div class="wrap"><div class="card"><h3>' + ED[G.ed].name + " 卒業！</h3>" + msgHtml() + playerCard(G.P);
   h += '<p class="small">自己ベスト：' + allDists().map(function (d) { return DIST_LABEL[d] + " " + pbStr(b, d); }).join("　") + "</p>";
   h += "<p>次は <b>" + ED[nx].name + "</b>。" + (nx === "dai" ? "（原作の大学編：24人の駅伝部、1部リーグの年間ポイントを争います）" : nx === "sha" ? "（実業団24人体制。東日本実業団駅伝 → ニューイヤー駅伝を目指します）" : "（チームメイト10人）") + "</p>";
-  h += '<p>' + (nx === "kou" ? "進学する高校" : nx === "dai" ? "進学する大学" : "入社するチーム") + '：<input type="text" id="nteam" value="' + esc(defaultTeamName(nx)) + '" size="14"></p>';
+  var offers = G.offers || [], sel = UI.offerSel >= 0 && UI.offerSel < offers.length ? UI.offerSel : -1;
+  if (nx === "kou" && offers.length) {
+    h += '<p class="ev">中学時代の活躍が評価され、他県の強豪高校からスカウトが届きました！</p>';
+    h += '<p><label><input type="radio" name="offer" ' + (sel < 0 ? "checked " : "") + 'onchange="UI.offerSel=-1;render()"> 地元（' + esc(prefName(G.prefId)) + "）の高校に進学する</label></p>";
+    offers.forEach(function (o, k) {
+      h += '<p><label><input type="radio" name="offer" ' + (sel === k ? "checked " : "") + 'onchange="UI.offerSel=' + k + ';render()"> <b>' + esc(prefName(o.pref)) + "</b>・" + esc(o.school) + "高　<span class=\"small\">（全国高校駅伝2025 都道府県代表 " + o.rank + "位の県。チームメイトが強めです" + "／" + esc(prefName(o.pref)) + "の高校レベルで戦うことになります）</span></label></p>";
+    });
+  }
+  if (sel >= 0) h += "<p>進学する高校：<b>" + esc(offers[sel].school) + "高</b>（" + esc(prefName(offers[sel].pref)) + "）</p>";
+  else h += '<p>' + (nx === "kou" ? "進学する高校" : nx === "dai" ? "進学する大学" : "入社するチーム") + '：<input type="text" id="nteam" value="' + esc(defaultTeamName(nx)) + '" size="14"></p>';
   h += '<button class="b" onclick="doProceed()">' + ED[nx].name + "へ</button></div></div>";
   return h;
 }
 function doProceed() {
-  var nm = $("nteam").value.trim() || defaultTeamName(G.pendingEdition);
-  var nx = G.pendingEdition; proceedEdition(nm);
-  UI.msgs = [nm + " に" + (nx === "sha" ? "入社" : "入学") + "しました！　" + ED[nx].name + "スタート"];
+  var nx = G.pendingEdition, sel = (G.offers && UI.offerSel >= 0 && UI.offerSel < G.offers.length) ? UI.offerSel : -1;
+  var nm = sel >= 0 ? G.offers[sel].school + "高" : ($("nteam").value.trim() || defaultTeamName(nx));
+  proceedEdition(nm, sel); UI.offerSel = -1;
+  UI.msgs = [(nx === "kou" ? prefName(G.prefId) + "の " : "") + nm + " に" + (nx === "sha" ? "入社" : "入学") + "しました！　" + ED[nx].name + "スタート"];
   UI.tab = "main"; UI.menu = { type: "rote" }; autosave(); UI.scrollTop = true; render();
 }
 function viewEnding() {
@@ -436,7 +518,7 @@ function viewEnding() {
   var h = '<header><span class="ttl">引退</span></header><div class="wrap"><div class="card center"><p class="big">' + esc(b[1] + " " + b[2]) + "　陸上人生おつかれさまでした！</p>" + playerCard(G.P) + "</div>";
   h += '<div class="card"><h3>生涯ベスト</h3><table>' + allDists().map(function (d) { return "<tr><td>" + DIST_LABEL[d] + "</td><td>" + pbStr(b, d) + "</td></tr>"; }).join("") + "</table>" +
     "<p>駅伝出場 " + b[51] + "回（計 " + b[52] + "km）　区間賞 " + b[54] + "回</p>" +
-    "<p>経歴：" + G.career.map(function (c) { return esc(c.team) + "（" + ED[c.ed].short + "）"; }).join(" → ") + "</p></div>";
+    "<p>経歴：" + G.career.map(function (c) { return esc(c.team) + "（" + (c.pref ? prefName(c.pref) + "・" : "") + ED[c.ed].short + "）"; }).join(" → ") + "</p></div>";
   h += '<div class="card"><h3>大会履歴</h3><div class="scroll" style="max-height:400px;overflow:auto"><table>' + G.hist.map(function (x) { return "<tr><td>" + yearStr(x.y) + hidukeire(x.d) + "</td><td>" + x.gr + "</td><td>" + esc(x.name) + "</td><td>" + x.t + "</td><td>" + esc(x.note) + "</td></tr>"; }).join("") + "</table></div></div>";
   return h + '<p class="center"><button class="b" onclick="go(\'title\')">タイトルへ</button></p></div>';
 }

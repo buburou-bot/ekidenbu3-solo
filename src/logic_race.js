@@ -46,37 +46,133 @@ function meetEntries(e, playerDist) {
   });
   return ent;
 }
-function runMeet(e, playerDist) {
+// ---------------- 予選→決勝（800m / 1500m） ----------------
+// 準決勝はなし。1ラウンド目（予選）は各組上位 auto 人＋それ以外のタイム上位で total 人が決勝へ。
+var HEAT_CFG = { "800": { size: 8, auto: 1, total: 8 }, "1500": { size: 8, auto: 2, total: 12 } };
+function heatCfg(m, d) { return (m.heats && HEAT_CFG[d]) ? HEAT_CFG[d] : null; }
+function fieldGradeScale() { // 3年(中)/全学年平均(高)の記録分布を、自分の学年の分布に換算
+  var e = ED[G.ed]; if (!e.gfRef) return 1;
+  var g = Math.max(1, Math.min(e.gf.length, me_b()[7]));
+  return e.gf[g - 1] / e.gfRef;
+}
+function me_b() { return G.buin[G.P]; }
+function rivalBaseTimes(e, d) { // 相手48人の基準タイム(cs)  index 1..48
+  var m = MEET[e.key], arr = [], k;
+  if (m.prefLevel) {
+    var sc = fieldGradeScale();
+    for (k = 1; k <= 48; k++) arr[k] = Math.floor(prefTime(G.ed, d, k) * sc * (1 + (R() - 0.5) * 0.012));
+    // どのチームがどの順位かはランダム
+    var ts = arr.slice(1);
+    for (k = ts.length - 1; k > 0; k--) { var j = Math.floor(R() * (k + 1)); var tmp = ts[k]; ts[k] = ts[j]; ts[j] = tmp; }
+    for (k = 1; k <= 48; k++) arr[k] = ts[k - 1];
+  } else {
+    var mult = ED[G.ed].ref * (1 + m.lvl);
+    for (k = 1; k <= 48; k++) arr[k] = Math.floor(rivalMeetTime(d, k) * mult);
+  }
+  return arr;
+}
+function meetStart(e, playerDist) {
   setShiji();
   var m = MEET[e.key], ent = meetEntries(e, playerDist);
   var ourSlot = G.ed === "dai" ? G.dai.seed : 8;
   var names = rivalNames16(ourSlot);
-  var out = { kind: "meet", title: m.name, events: [] };
-  var mult = ED[G.ed].ref * (1 + m.lvl);
-  var nextQ = [];
+  var M = { e: e, m: m, D: {}, playerDist: null, out: { kind: "meet", title: m.name, events: [] } };
   m.dists.forEach(function (d) {
-    var list = [];
-    for (var k = 1; k <= 48; k++) list[k] = { k: k, t: Math.floor(rivalMeetTime(d, k) * mult), team: names[Math.floor((k - 1) / 3) + 1], who: "" };
-    ent[d].forEach(function (i, n) {
-      var t = trackTime(i, d, true);
-      var k = (ourSlot - 1) * 3 + n + 1;
-      list[k] = { k: k, t: t, team: G.teamName, who: nameOf(i), i: i, me: i === G.P };
-    });
-    // 自校の空き枠（3人未満）は不参加
-    for (var n2 = ent[d].length; n2 < 3; n2++) list[(ourSlot - 1) * 3 + n2 + 1] = null;
-    var arr = list.filter(function (x) { return x; });
-    arr.sort(function (a, b) { return a.t - b.t; });
-    arr.forEach(function (r, idx) {
-      r.rank = idx + 1; r.s = fmtTime(d, r.t);
-      if (r.i) {
-        var pb = setPB(r.i, d, r.t);
-        if (pb) { G.buin[r.i][22] -= 5; rekidaiAdd(r.i, d, r.t); } // 原作 rekiinka: 自己新で調子-5
-        addHist(r.i, m.name + "　" + DIST_LABEL[d], r.s, r.rank + "位" + (pb ? "（自己新）" : ""));
-        if (m.qualTop && r.rank <= m.qualTop) nextQ.push({ uid: G.buin[r.i][0], dist: d });
-        if (m.qualTime && r.t <= m.qualTime[d]) nextQ.push({ uid: G.buin[r.i][0], dist: d });
+    var base = rivalBaseTimes(e, d), field = [];
+    for (var k = 1; k <= 48; k++) field.push({ team: names[Math.floor((k - 1) / 3) + 1], teamSlot: Math.floor((k - 1) / 3) + 1, who: "", base: base[k] });
+    field = field.filter(function (x) { return x.teamSlot !== ourSlot; });
+    ent[d].forEach(function (i) { field.push({ team: G.teamName, teamSlot: ourSlot, who: nameOf(i), i: i, me: i === G.P, base: 0 }); });
+    var D = { dist: d, field: field, cfg: heatCfg(m, d), stage: 0, alive: field.slice(), rounds: [], done: false, prep: null };
+    M.D[d] = D;
+    if (ent[d].indexOf(G.P) >= 0) M.playerDist = d;
+  });
+  m.dists.forEach(function (d) { if (d !== M.playerDist) while (!M.D[d].done) { meetPrepRound(M.D[d]); meetRunRound(M, M.D[d]); } });
+  return M;
+}
+function roundName(D) { return D.cfg ? (D.stage === 0 ? "予選" : "決勝") : "決勝"; }
+function isHeatRound(D) { return !!D.cfg && D.stage === 0; }
+function meetPrepRound(D) { // 組分け（予選はタイム順のスネーク配分）
+  var d = D.dist, alive = D.alive.slice();
+  if (!isHeatRound(D)) { D.prep = { heats: [alive] }; return D.prep; }
+  alive.forEach(function (en) { en.seed = en.i ? trackTime(en.i, d, true, true) : en.base; });
+  alive.sort(function (a, b) { return a.seed - b.seed; });
+  var H = Math.ceil(alive.length / D.cfg.size), heats = [];
+  for (var h = 0; h < H; h++) heats.push([]);
+  alive.forEach(function (en, idx) { var row = Math.floor(idx / H), pos = idx % H; heats[row % 2 === 0 ? pos : H - 1 - pos].push(en); });
+  D.prep = { heats: heats };
+  return D.prep;
+}
+function meetRunRound(M, D) { // 現在のラウンドを実行（自分の指示は b[31] を setShiji で取り込む）
+  var d = D.dist, m = M.m, heatRound = isHeatRound(D), rname = roundName(D);
+  setShiji();
+  if (!D.prep) meetPrepRound(D);
+  var heats = D.prep.heats, res = { name: rname, heat: heatRound, heats: [] };
+  var all = [];
+  heats.forEach(function (hs, hi) {
+    hs.forEach(function (en) {
+      var t = en.i ? trackTime(en.i, d, true) : Math.floor(en.base * (1 + (heatRound ? 0.012 : 0) + (R() - 0.5) * 0.01));
+      en.t = t; if (heatRound) en.tHeat = t; else en.tFinal = t;
+      en.tBest = en.tBest ? Math.min(en.tBest, t) : t;
+      all.push(en);
+      if (en.i) {
+        var pb = setPB(en.i, d, t);
+        if (pb) { G.buin[en.i][22] -= 5; rekidaiAdd(en.i, d, t); en.pbNow = true; }
       }
     });
-    out.events.push({ dist: d, rows: arr });
+    var sorted = hs.slice().sort(function (a, b) { return a.t - b.t; });
+    sorted.forEach(function (en, r) { en.roundRank = r + 1; en.roundNo = hi + 1; });
+    res.heats.push({ no: hi + 1, rows: sorted });
+  });
+  if (heatRound) {
+    var adv = [], rest = [];
+    res.heats.forEach(function (h) { h.rows.forEach(function (en, r) { if (r < D.cfg.auto) { en.adv = "auto"; adv.push(en); } else rest.push(en); }); });
+    rest.sort(function (a, b) { return a.t - b.t; });
+    var total = Math.max(D.cfg.total, adv.length);
+    while (adv.length < total && rest.length) { var x = rest.shift(); x.adv = "q"; adv.push(x); }
+    rest.forEach(function (en) { en.adv = null; });
+    D.alive = adv; D.stage = 1; D.prep = null;
+  } else {
+    D.done = true; D.prep = null;
+  }
+  // 履歴（自分のみ）
+  all.forEach(function (en) {
+    if (en.i === G.P) {
+      var note = heatRound ? (en.roundNo + "組" + en.roundRank + "着" + (en.adv ? "（決勝進出）" : "（予選敗退）")) : (en.roundRank + "位");
+      addHist(en.i, m.name + "　" + DIST_LABEL[d] + (D.cfg ? "　" + rname : ""), fmtTime(d, en.t), note + (en.pbNow ? "（自己新）" : ""));
+    }
+    en.pbNow = false;
+  });
+  D.rounds.push(res);
+  if (heatRound && !D.field.some(function (en) { return en.me && en.adv; })) {
+    // 自分が予選敗退（または不出場）なら決勝は自動で進める
+    if (D.field.some(function (en) { return en.me; })) { while (!D.done) { meetPrepRound(D); meetRunRound(M, D); } }
+  }
+  return res;
+}
+function meetPlayerRound(M) { var D = M.D[M.playerDist]; if (!D.prep) meetPrepRound(D); var r = meetRunRound(M, D); return r; }
+function meetStandings(D) { // 総合順位: 決勝進出者は決勝タイム順、敗退者は予選タイム順
+  var fin = D.field.filter(function (en) { return en.tFinal; }).sort(function (a, b) { return a.tFinal - b.tFinal; });
+  var out = D.field.filter(function (en) { return !en.tFinal; }).sort(function (a, b) { return a.tHeat - b.tHeat; });
+  var arr = fin.concat(out);
+  arr.forEach(function (en, k) { en.rank = k + 1; });
+  return arr;
+}
+function meetFinish(M) {
+  var m = M.m, out = M.out, nextQ = [];
+  m.dists.forEach(function (d) {
+    var D = M.D[d], arr = meetStandings(D);
+    var rows = arr.map(function (en) {
+      var t = en.tFinal || en.tHeat;
+      return { rank: en.rank, team: en.team, who: en.who, i: en.i, me: en.me, t: t, s: fmtTime(d, t), note: en.tFinal ? (D.cfg ? "決勝" : "") : "予選敗退" };
+    });
+    arr.forEach(function (en) {
+      if (!en.i) return;
+      var uid = G.buin[en.i][0];
+      if (m.qualTop && en.rank <= m.qualTop) nextQ.push({ uid: uid, dist: d });
+      if (m.qualTime && en.tBest <= m.qualTime[d]) nextQ.push({ uid: uid, dist: d });
+      if (en.me) scoutNote(m, en.rank);
+    });
+    out.events.push({ dist: d, rows: rows, rounds: D.rounds.map(function (r) { return { name: r.name, heat: r.heat, heats: r.heats.map(function (h) { return { no: h.no, rows: h.rows.map(function (en) { return { team: en.team, who: en.who, me: en.me, i: en.i, s: fmtTime(d, en.t), rank: en.roundRank, adv: en.adv || null }; }) }; }) }; }) });
   });
   if (m.next) {
     // 県総体と県通信など、複数大会の出場権を合算する
@@ -87,8 +183,20 @@ function runMeet(e, playerDist) {
     G.qual[key] = have;
     out.qualMsg = nextQ.some(function (x) { return x.uid === G.buin[G.P][0]; }) ? "★ " + MEET[m.next].name + " の出場権を獲得！" : "";
   }
-  G.entries["done" + e.id] = true;
+  G.entries["done" + M.e.id] = true;
   return out;
+}
+function runMeet(e, playerDist) { // 一括実行（テスト・自動進行用）
+  var M = meetStart(e, playerDist);
+  if (M.playerDist) while (!M.D[M.playerDist].done) meetPlayerRound(M);
+  return meetFinish(M);
+}
+// スカウト評価点（中学編のみ）：個人戦の順位・全中出場・駅伝の区間順位
+function scoutNote(m, rank) {
+  if (G.ed !== "chu") return;
+  var p = rank === 1 ? 4 : rank <= 3 ? 3 : rank <= 8 ? 2 : rank <= 16 ? 1 : 0;
+  if (m === MEET.chu_zenchu) p += 2 + (rank <= 8 ? 3 : 0);
+  G.scoutPts = (G.scoutPts || 0) + p;
 }
 function rivalNames16(ourSlot) {
   var names = [null];
@@ -101,7 +209,7 @@ function rivalNames16(ourSlot) {
 // ---------------- クロカン・ハーフ（原作 frame115〜127 方式、80人） ----------------
 function runRoad(e) {
   setShiji();
-  var r = ROAD[e.key], sc = r.type === "xc" ? r.km / 8 : 1, mult = ED[G.ed].ref * (1 + r.lvl);
+  var r = ROAD[e.key], sc = r.type === "xc" ? r.km / 8 : 1, mult = ED[G.ed].ref * (1 + lvlOf(r));
   var ourSlot = G.ed === "dai" ? G.dai.seed : 8;
   var names = rivalNames16(ourSlot);
   // 自校5人：自分（出場可なら）＋監督選考

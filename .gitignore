@@ -2,3 +2,7 @@ node_modules/
 tools/ffdec*/
 tools/*.zip
 *.jar
+data_src/jaaf_chu/
+data_src/jaaf_hs/
+data_src/*.html
+data_src/hs2025.pdf

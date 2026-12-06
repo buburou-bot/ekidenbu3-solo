@@ -2,8 +2,8 @@
 //  ゲーム進行（編・日程・大会）
 // =====================================================================
 var ED = {
-  chu: { name: "中学生編", short: "中学", years: 3, teammates: 10, ref: 1.10, gf: [1.25, 1.17, 1.10], gradeLabel: function (g) { return "中" + g; } },
-  kou: { name: "高校生編", short: "高校", years: 3, teammates: 10, ref: 1.025, gf: [1.06, 1.035, 1.015], gradeLabel: function (g) { return "高" + g; } },
+  chu: { name: "中学生編", short: "中学", years: 3, teammates: 10, ref: 1.10, gfRef: 1.10, gf: [1.25, 1.17, 1.10], gradeLabel: function (g) { return "中" + g; } },
+  kou: { name: "高校生編", short: "高校", years: 3, teammates: 10, ref: 1.025, gfRef: 1.025, gf: [1.06, 1.035, 1.015], gradeLabel: function (g) { return "高" + g; } },
   dai: { name: "大学編", short: "大学", years: 4, teammates: 23, ref: 1.0, gf: [1, 1, 1, 1], gradeLabel: function (g) { return g + "年"; } },
   sha: { name: "社会人編", short: "社会人", years: 8, teammates: 23, ref: 1.0, gf: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], gradeLabel: function (g) { return g + "年目"; } }
 };
@@ -72,9 +72,9 @@ function mkSec(km, up, down, type) {
   return [base, r2(0.12 + 0.011 * km), r2(0.02 * km), r2(0.021 * km - 0.01), up, down, type, km, Math.round(base * 1.11)];
 }
 var EKIDEN = {
-  chu_ken: { name: "県中学駅伝", lvl: 0.06, spread: 0.14, slot: 8, target: 3, qualTop: 1, next: "chu_zen", secs: [mkSec(3, 0, 0, 3), mkSec(3, 1, 0, 7), mkSec(3, 0, 1, 11), mkSec(3, 0, 0, 6), mkSec(3, 1, 1, 12), mkSec(3, 0, 0, 8)] },
+  chu_ken: { name: "県中学駅伝", prefLevel: true, lvl: 0.06, spread: 0.14, slot: 8, target: 3, qualTop: 1, next: "chu_zen", secs: [mkSec(3, 0, 0, 3), mkSec(3, 1, 0, 7), mkSec(3, 0, 1, 11), mkSec(3, 0, 0, 6), mkSec(3, 1, 1, 12), mkSec(3, 0, 0, 8)] },
   chu_zen: { name: "全国中学駅伝", lvl: 0.0, spread: 0.04, slot: 12, target: 8, needQual: true, secs: [mkSec(3, 1, 0, 3), mkSec(3, 1, 1, 7), mkSec(3, 1, 1, 11), mkSec(3, 1, 1, 6), mkSec(3, 1, 1, 12), mkSec(3, 1, 1, 8)] },
-  kou_ken: { name: "県高校駅伝", lvl: 0.04, spread: 0.12, slot: 8, target: 3, qualTop: 1, next: "kou_zen", secs: [mkSec(10, 1, 0, 1), mkSec(3, 0, 0, 5), mkSec(8.1075, 1, 1, 6), mkSec(8.0875, 1, 0, 8), mkSec(3, 0, 1, 12), mkSec(5, 0, 1, 2), mkSec(5, 0, 0, 14)] },
+  kou_ken: { name: "県高校駅伝", prefLevel: true, lvl: 0.04, spread: 0.12, slot: 8, target: 3, qualTop: 1, next: "kou_zen", secs: [mkSec(10, 1, 0, 1), mkSec(3, 0, 0, 5), mkSec(8.1075, 1, 1, 6), mkSec(8.0875, 1, 0, 8), mkSec(3, 0, 1, 12), mkSec(5, 0, 1, 2), mkSec(5, 0, 0, 14)] },
   kou_zen: { name: "全国高校駅伝", lvl: 0.0, spread: 0.04, slot: 12, target: 8, needQual: true, secs: [mkSec(10, 2, 0, 1), mkSec(3, 0, 0, 5), mkSec(8.1075, 1, 2, 6), mkSec(8.0875, 2, 1, 8), mkSec(3, 0, 1, 12), mkSec(5, 0, 2, 2), mkSec(5, 0, 1, 14)] },
   sha_east: { name: "東日本実業団駅伝", lvl: 0.02, spread: 0.06, slot: 8, target: 8, qualTop: 12, next: "sha_ny", secs: [mkSec(12.2, 1, 0, 1), mkSec(13.6, 0, 1, 4), mkSec(15.6, 2, 1, 6), mkSec(7.6, 0, 0, 5), mkSec(15.8, 1, 2, 9), mkSec(8.4, 0, 0, 12), mkSec(13.0, 1, 1, 14)] },
   sha_ny: { name: "ニューイヤー駅伝", lvl: 0.0, spread: 0.02, slot: 12, target: 8, needQual: true, secs: [mkSec(12.3, 1, 0, 1), mkSec(21.9, 3, 2, 10), mkSec(15.3, 1, 1, 6), mkSec(7.6, 0, 0, 5), mkSec(15.9, 5, 2, 9), mkSec(11.4, 1, 3, 12), mkSec(15.6, 1, 1, 14)] }
@@ -93,23 +93,49 @@ function ekidenSpec(key) {
 var MEET = {
   // 全中標準記録（2026年男子）：800 1'59''00 / 1500 4'06''50 / 3000 8'55''50
   // 出典: 全国中学校陸上選手権2026年標準記録（陸上競技モバイル / 月刊陸上競技）
-  chu_ken: { name: "県中学総体", dists: ["800", "1500", "3000"], lvl: 0.07, next: "chu_zenchu", qualTime: { "800": 11900, "1500": 24650, "3000": 53550 } },
-  chu_tsushin: { name: "県通信陸上", dists: ["800", "1500", "3000"], lvl: 0.07, next: "chu_zenchu", qualTime: { "800": 11900, "1500": 24650, "3000": 53550 } },
-  chu_zenchu: { name: "全日本中学校選手権（全中）", dists: ["800", "1500", "3000"], lvl: 0.0, needQual: true },
-  kou_ken: { name: "県高校総体", dists: ["800", "1500", "5000"], lvl: 0.05, qualTop: 6, next: "kou_chiku" },
-  kou_chiku: { name: "地区高校総体", dists: ["800", "1500", "5000"], lvl: 0.025, qualTop: 6, next: "kou_ih", needQual: true },
-  kou_ih: { name: "インターハイ", dists: ["800", "1500", "5000"], lvl: 0.0, needQual: true },
+  // prefLevel: 相手選手のタイムを選択中の都道府県の実データ（data_pref.js）から作る。heats: 800/1500は予選→決勝
+  chu_ken: { name: "県中学総体", dists: ["800", "1500", "3000"], prefLevel: true, heats: true, lvl: 0.07, next: "chu_zenchu", qualTime: { "800": 11900, "1500": 24650, "3000": 53550 } },
+  chu_tsushin: { name: "県通信陸上", dists: ["800", "1500", "3000"], prefLevel: true, heats: true, lvl: 0.07, next: "chu_zenchu", qualTime: { "800": 11900, "1500": 24650, "3000": 53550 } },
+  chu_zenchu: { name: "全日本中学校選手権（全中）", dists: ["800", "1500", "3000"], heats: true, lvl: 0.0, needQual: true },
+  kou_ken: { name: "県高校総体", dists: ["800", "1500", "5000"], prefLevel: true, heats: true, lvl: 0.05, qualTop: 6, next: "kou_chiku" },
+  kou_chiku: { name: "地区高校総体", dists: ["800", "1500", "5000"], heats: true, lvl: 0.025, qualTop: 6, next: "kou_ih", needQual: true },
+  kou_ih: { name: "インターハイ", dists: ["800", "1500", "5000"], heats: true, lvl: 0.0, needQual: true },
   dai_inkare: { name: "インカレ　１部", dists: ["1500", "5000", "10000", "half"], lvl: 0.0, orig: true },
-  sha_nihon: { name: "日本選手権", dists: ["800", "1500", "5000", "10000"], lvl: -0.01 },
-  sha_jitsu: { name: "全日本実業団選手権", dists: ["1500", "5000", "10000"], lvl: 0.01 }
+  sha_nihon: { name: "日本選手権", dists: ["800", "1500", "5000", "10000"], heats: true, lvl: -0.01 },
+  sha_jitsu: { name: "全日本実業団選手権", dists: ["1500", "5000", "10000"], heats: true, lvl: 0.01 }
 };
 var ROAD = {
-  chu_xc: { name: "中学クロカン", type: "xc", km: 3, lvl: 0.05 },
-  kou_xc: { name: "高校クロカン", type: "xc", km: 8, lvl: 0.03 },
+  chu_xc: { name: "中学クロカン", type: "xc", km: 3, prefLevel: true, lvl: 0.05 },
+  kou_xc: { name: "高校クロカン", type: "xc", km: 8, prefLevel: true, lvl: 0.03 },
   dai_xc: { name: "クロカン", type: "xc", km: 8, lvl: 0, pts: true },
   dai_half: { name: "ハーフ", type: "half", km: 21.0975, lvl: 0, pts: true },
   sha_half: { name: "全日本実業団ハーフ", type: "half", km: 21.0975, lvl: -0.005 }
 };
+
+// ---------------- 都道府県レベル（data_pref.js の実データ） ----------------
+// 中学: 全中通信2025 男子3年の指定大会記録（県別） / 高校: 全国高校リモート2025 男子（県別・全学年）
+function prefTime(ed, dist, rank) { // 県内 rank 位相当の記録[cs]。存在する人数を超える順位は末尾の傾きで外挿
+  var p = PREFDATA[G.prefId] || PREFDATA[13];
+  var arr = p[ed === "chu" ? "chu" : "hs"][dist], n = arr.length, t;
+  if (rank <= n) t = arr[rank - 1];
+  else {
+    var k0 = Math.max(0, n - 6), slope = n > 1 ? Math.max(1.5, (arr[n - 1] - arr[k0]) / Math.max(1, n - 1 - k0)) : 3;
+    t = arr[n - 1] + (rank - n) * slope;
+  }
+  // 県大会の下位は「指定大会に出た人だけ」の実データだと極端に遅く（または少なく）なるので、8位相当の1.07〜1.10倍で頭打ち
+  if (rank > 8) { var t8 = arr[Math.min(7, n - 1)]; t = Math.min(t, t8 * (dist === "800" ? 1.07 : 1.10)); }
+  return Math.floor(t * 100);
+}
+function prefIdx(ed) { var p = PREFDATA[G.prefId]; return p ? (ed === "chu" ? p.idxC : p.idxH) : 0; }
+function lvlOf(spec) { return (spec.lvl || 0) + (spec.prefLevel ? prefIdx(G.ed) * 0.8 : 0); }
+function prefName(id) { return PREFDATA[id] ? PREFDATA[id].n : ""; }
+// 高校名は原作に倣い一文字を「虚/偽」に置き換えて架空化
+function fuzzSchool(name) {
+  if (name.length < 2) return name + "虚";
+  var c = (name.charCodeAt(0) + name.charCodeAt(name.length - 1)) % 2 ? "偽" : "虚";
+  return name.length >= 3 ? name.charAt(0) + c + name.slice(2) : name.charAt(0) + c;
+}
+
 // インカレ式の相手選手タイム（原作 frame140 の式。800m/3000m は同形式で追加）
 function rivalMeetTime(dist, i) {
   var a = Math.floor((i - 1) / 3), c = (i - 1) % 3, r = R() < 0.2;
@@ -144,16 +170,16 @@ function genCap(ed, s) {
     default: return s + Math.floor(R() * 100);
   }
 }
-function makeMember(ed, grade) {
+function makeMember(ed, grade, boost) {
   var b = newMemberArray();
   b[0] = uidSeq++;
   b[1] = randomSei(); b[2] = randomMei();
   b[3] = Math.floor(R() * 365) + 1;
   b[4] = Math.floor(R() * 10) + Math.floor(R() * 10) + Math.floor(R() * 10) + 157;
   b[5] = Math.floor((R() * 3 + 18) * b[4] * b[4] / 10000);
-  b[6] = Math.floor(R() * 47) + 1;
+  b[6] = ((ed === "chu" || ed === "kou") && G && G.prefId && R() < 0.85) ? G.prefId : Math.floor(R() * 47) + 1;
   b[7] = grade;
-  for (var k = 11; k <= 13; k++) { b[k] = genStat(ed, grade); b[k + 3] = genCap(ed, b[k]); }
+  for (var k = 11; k <= 13; k++) { b[k] = genStat(ed, grade) + (boost ? Math.floor(boost * (0.6 + R() * 0.8)) : 0); b[k + 3] = genCap(ed, b[k]); }
   initCommon(b);
   return b;
 }

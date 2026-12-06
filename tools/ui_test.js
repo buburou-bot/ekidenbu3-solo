@@ -12,16 +12,16 @@ function btns(){return [...d.querySelectorAll('button')];}
 function click(txt){const b=btns().find(b=>b.textContent.includes(txt)&&!b.disabled); if(!b) return false; b.click(); return true;}
 function must(c,m){ if(!c){ errs.push('FAIL '+m); } }
 must(click('はじめから'),'title');
-d.getElementById('nsei').value='山田'; must(click('入部する'),'newgame');
+d.getElementById('nsei').value='山田'; d.getElementById('npref').value=String(+(process.argv[2]||1+Math.floor(Math.random()*47))); must(click('入部する'),'newgame'); console.log('pref',w.prefName(w.G.prefId));
 let steps=0, tabsVisited=0, races={};
-const pri=['この種目に出る','出場する','スタート','最後まで','練習にもどる','出場しない（応援）'];
+const pri=['この種目に出る','出場する','スタート','最後まで','決勝へ','総合結果を見る','練習にもどる','出場しない（応援）'];
 while(steps<20000){
   steps++;
   if(errs.length) break;
   const G=w.G, UI=w.UI;
   if(G.ended){ break; }
-  if(G.pendingEdition){ must(click('へ'),'proceed'); continue; }
-  if(UI.race){ races[UI.race.e.kind]=(races[UI.race.e.kind]||0)+1; let ok=false; for(const p of pri){ if(click(p)){ok=true;break;} } if(!ok){ errs.push('stuck race '+d.body.textContent.slice(0,300)); break;} continue; }
+  if(G.pendingEdition){ if(G.offers&&G.offers.length&&Math.random()<0.7){ w.UI.offerSel=0; w.render(); } must(click('へ'),'proceed'); if(G.ed==='kou') console.log('  → kou',w.prefName(G.prefId),G.teamName); continue; }
+  if(UI.race){ races[UI.race.e.kind]=(races[UI.race.e.kind]||0)+1; if(UI.race.e.kind==='meet'){ if(UI.race.stage==='round'&&Math.random()<0.5){ w.me()[31]=Math.floor(Math.random()*4); w.render(); } races['m_'+UI.race.stage]=(races['m_'+UI.race.stage]||0)+1; } let ok=false; for(const p of pri){ if(click(p)){ok=true;break;} } if(!ok){ errs.push('stuck race '+d.body.textContent.slice(0,300)); break;} continue; }
   if(UI.msgs.length){ click('OK'); continue; }
   if(click('会場へ')) continue;
   if(steps%50===0){ for(const t of ['部員','スケジュール','記録','pt一覧','設定','セーブ']){ click(t); tabsVisited++; }
@@ -29,7 +29,7 @@ while(steps<20000){
     // 部員詳細
     const tr=d.querySelector('tr[onclick]'); 
     click('練習'); }
-  if(steps===300){ click('セーブ'); const sb=btns().filter(b=>b.textContent==='セーブ'); sb[0].click(); click('OK'); }
+  if(steps===300){ click('セーブ'); const sb=btns().filter(b=>b.textContent==='セーブ'); sb[0].click(); click('OK'); click('練習'); }
   const r=Math.random(); const mb=['ローテ','スピ２','スタ２','精神２','休養日','スピ１','スタ３'][Math.floor(r*7)]; click(mb);
   must(click('7日すすめる'),'advance '+d.body.textContent.slice(0,200));
 }

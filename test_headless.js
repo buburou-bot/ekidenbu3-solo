@@ -1,17 +1,17 @@
 const fs=require('fs');
-const files=['data_orig.js','logic_core.js','logic_game.js','logic_flow.js','logic_race.js','logic_ekiden.js'];
+const files=['data_orig.js','data_pref.js','logic_core.js','logic_game.js','logic_flow.js','logic_race.js','logic_ekiden.js'];
 let code=files.map(f=>fs.readFileSync('src/'+f,'utf8')).join('\n');
 code += `
 ;(function(){
   var policy = process.argv[2]||'smart';
-  newGame("ヒトリ","ハシル","桜ヶ丘中");
+  var PREFID=+(process.argv[4]||13), ACCEPT=process.argv[5]||"no"; newGame("ヒトリ","ハシル","桜ヶ丘中",PREFID); console.log("PREF",prefName(G.prefId));
   var lastY=-1, days=0, races=0;
   function snap(tag){ var b=G.buin[G.P];
     console.log(tag, ED[G.ed].short, ED[G.ed].gradeLabel(b[7]), 'stats', [b[11],b[12],b[13]].map(x=>x.toFixed(0)).join('/'), 'caps', [b[14],b[15],b[16]].map(x=>x.toFixed(0)).join('/'),
       'PB 800', trackire(b[61]),'1500',trackire(b[33]),'3000',trackire(b[63]),'5000',trackire(b[34]),'10000',trackire(b[35]),'half',roadire(b[36]), 'eki',b[51],b[54]);
   }
   while(!G.ended && days<20000){
-    if(G.pendingEdition){ snap('卒業'); proceedEdition(); }
+    if(G.pendingEdition){ snap('卒業'); if(G.offers) console.log('  scoutPts',G.scoutPts,'offers',JSON.stringify(G.offers.map(o=>prefName(o.pref)+':'+o.school+'+'+o.boost))); proceedEdition(undefined, (G.offers&&G.offers.length&&ACCEPT==='accept')?0:-1); if(G.ed==='kou') console.log('  → 高校', prefName(G.prefId), G.teamName); }
     if(G.nyMsg){ if(G.ed==='dai') console.log('  ',G.nyMsg.join(' / ')); G.nyMsg=null; }
     var e=todaysEvent();
     if(e){

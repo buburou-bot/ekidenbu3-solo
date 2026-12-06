@@ -55,12 +55,13 @@ function eventLabel(e) {
 function dayOrd(d) { return d >= 91 ? d - 91 : d + 274; }
 
 // ---------------- 新規ゲーム ----------------
-function newGame(sei, mei, school) {
+function newGame(sei, mei, school, prefId) {
   G = {
     ver: 1, ed: "chu", edYear: 1, year: 1, day: 91, N: 0, P: 0, buin: [null],
     kihon: [], coachKihon: [], teamName: school || "桜ヶ丘中", career: [],
     hist: [], reki: {}, kukanRec: {}, log: [], qual: {}, entries: {}, pref: {},
-    coachPtr: 0, sched: [], pool: [], dai: null, ended: false, lastNY: 0, uid: 1
+    coachPtr: 0, sched: [], pool: [], dai: null, ended: false, lastNY: 0, uid: 1,
+    prefId: prefId || 13, homePref: prefId || 13, scoutPts: 0, teamBoost: 0, offers: null
   };
   for (var k = 0; k <= 40; k++) { G.kihon[k] = 0; G.coachKihon[k] = 0; }
   // 原作の初期設定値（kihon[19]=5, [21]=4, [22]=6, ローテ 1..5番）
@@ -71,6 +72,7 @@ function newGame(sei, mei, school) {
   // 監督（チームメイト用）設定：ケガ時は自動でリハビリ・休み、治れば自動復帰
   G.coachKihon[15] = 1; G.coachKihon[16] = 1; G.coachKihon[17] = 1; G.coachKihon[18] = 1; G.coachKihon[20] = 8; G.coachKihon[22] = 5;
   var p = makePlayer(sei, mei);
+  p[6] = G.prefId;
   startEdition("chu", p, school);
   G.log = [];
   return G;
@@ -84,8 +86,9 @@ function coachMenuFor(i) { // その部員の今の能力に合った強度（1�
   var lv = Math.max(1, Math.min(4, Math.floor((G.buin[i][st] + 20) / 100) + 1));
   return { type: "menu", reb: typ * 4 + lv };
 }
-function startEdition(ed, player, teamName) {
+function startEdition(ed, player, teamName, boost) {
   var e = ED[ed];
+  G.teamBoost = boost || 0; G.scoutPts = 0;
   G.ed = ed; G.edYear = 1; G.teamName = teamName;
   player[7] = 1; player[28] = player[28] || 1; player[20] = 1;
   var mem = [player];
@@ -94,14 +97,14 @@ function startEdition(ed, player, teamName) {
   if (ed === "chu" || ed === "kou") dist = [3, 3, 4];
   else if (ed === "dai") dist = [5, 6, 6, 6];
   else dist = [4, 4, 3, 3, 3, 2, 2, 2];
-  for (var g = 0; g < dist.length; g++) for (var c = 0; c < dist[g]; c++) mem.push(makeMember(ed, g + 1));
+  for (var g = 0; g < dist.length; g++) for (var c = 0; c < dist[g]; c++) mem.push(makeMember(ed, g + 1, G.teamBoost));
   setRoster(mem);
   G.sched = buildSchedule(ed);
   G.pool = ed === "dai" ? [] : genTeamPool(ed);
   G.entries = {}; G.qual = {}; G.pref = {};
   if (!G.reki[ed]) G.reki[ed] = {};
   if (ed === "dai") initLeague();
-  G.career.push({ ed: ed, team: teamName, year: G.year });
+  G.career.push({ ed: ed, team: teamName, year: G.year, pref: G.prefId });
   tyouseiire();
 }
 function setRoster(mem) {

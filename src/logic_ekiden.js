@@ -79,7 +79,7 @@ function ekidenStart() {
   EK.started = true;
 }
 function ekidenStep() { // 1区間ぶん計算（原作 総合１）
-  var k = EK.sec, sec = EK.spec.secs[k], mult = ED[G.ed].ref * (1 + (EK.spec.lvl || 0));
+  var k = EK.sec, sec = EK.spec.secs[k], mult = ED[G.ed].ref * (1 + lvlOf(EK.spec));
   for (var s = 1; s <= 16; s++) {
     var t = EK.teams[s], time;
     if (t.ours) {
@@ -104,6 +104,7 @@ function ekidenStep() { // 1区間ぶん計算（原作 総合１）
   var thr = Math.floor(sec[8] * ED[G.ed].ref);
   if (tme < thr) b[53] += thr - tme;
   if (ourSecPos === 1) b[54]++;
+  if (G.ed === "chu" && me === G.P) G.scoutPts = (G.scoutPts || 0) + (ourSecPos === 1 ? 2 : ourSecPos <= 3 ? 1 : 0);
   var rk = String(EK.key) + "_" + k;
   if (!G.kukanRec[rk] || tme < G.kukanRec[rk].t) G.kukanRec[rk] = { t: tme, y: G.year, name: nameOf(me), team: G.teamName };
   addHist(me, EK.spec.name + "　" + (k + 1) + "区（" + sec[7] + "km）", ekidenire(tme), "区間" + ourSecPos + "位");
@@ -177,7 +178,9 @@ function newFiscalYear() {
     var k = ED_ORDER.indexOf(G.ed);
     if (k === ED_ORDER.length - 1) { G.ended = true; msgs.push("引退"); G.nyMsg = msgs; return; }
     G.pendingEdition = ED_ORDER[k + 1];
+    G.offers = G.pendingEdition === "kou" ? genScoutOffers() : null;
     msgs.push(e.name + " 卒業！ → " + ED[G.pendingEdition].name + " へ");
+    if (G.offers && G.offers.length) msgs.push("強豪校から" + G.offers.length + "件のスカウトが届いています！");
     G.nyMsg = msgs;
     return;
   }
@@ -191,20 +194,43 @@ function newFiscalYear() {
     if (!leave) keep.push(b);
   }
   var gone = G.N - keep.length;
-  while (keep.length < e.teammates + 1) keep.push(makeMember(G.ed, 1));
+  while (keep.length < e.teammates + 1) keep.push(makeMember(G.ed, 1, G.teamBoost));
   setRoster(keep);
   G.edYear++;
   msgs.push("新年度：" + gone + "人が卒業・引退し、新入部員が入部しました");
   G.nyMsg = msgs;
 }
-function proceedEdition(teamName) {
+// 中学卒業時のスカウト：個人戦・駅伝の成績（G.scoutPts）に応じて、他県の強豪高校から声がかかる
+//  強豪＝全国高校駅伝2025の都道府県代表の成績が良い県。boost は入部後のチームメイトの能力底上げ。
+function genScoutOffers() {
+  var pts = G.scoutPts || 0, n = Math.min(3, Math.floor((pts - 2) / 4));
+  if (n <= 0) return [];
+  var med = []; for (var q = 1; q <= 47; q++) med.push(PREFDATA[q].ekiH);
+  med.sort(function (a, b) { return a - b; }); var m0 = med[23];
+  var cand = [];
+  for (q = 1; q <= 47; q++) if (q !== G.prefId && PREFDATA[q].ekiHrank <= 30) cand.push(q);
+  cand.sort(function (a, b) { return PREFDATA[a].ekiH - PREFDATA[b].ekiH; });
+  cand = cand.slice(0, Math.max(6, Math.min(cand.length, 24 - pts * 2)));
+  var offers = [];
+  while (offers.length < n && cand.length) {
+    var pi = cand.splice(Math.floor(R() * cand.length), 1)[0], P = PREFDATA[pi];
+    var boost = Math.max(0, Math.min(70, Math.round(80 * (m0 - P.ekiH) / 300)));
+    offers.push({ pref: pi, school: fuzzSchool(P.ekiHteam), boost: boost, rank: P.ekiHrank });
+  }
+  offers.sort(function (a, b) { return a.rank - b.rank; });
+  return offers;
+}
+// offerIdx: -1 または未指定＝地元（同じ県）で進学。0以上＝スカウトを受けて移籍
+function proceedEdition(teamName, offerIdx) {
   var ed = G.pendingEdition; if (!ed) return;
   G.pendingEdition = null;
-  var me = G.buin[G.P];
-  startEdition(ed, me, teamName || defaultTeamName(ed));
+  var me = G.buin[G.P], boost = 0, offer = (offerIdx >= 0 && G.offers) ? G.offers[offerIdx] : null;
+  if (offer) { G.prefId = offer.pref; boost = offer.boost; if (!teamName) teamName = offer.school; }
+  G.offers = null;
+  startEdition(ed, me, teamName || defaultTeamName(ed), boost);
 }
 function defaultTeamName(ed) {
-  return { chu: "桜ヶ丘中", kou: "県立青葉高", dai: "東都大", sha: "ひとり製作所" }[ed];
+  return { chu: "桜ヶ丘中", kou: prefName(G.prefId) + "青葉高", dai: "東都大", sha: "ひとり製作所" }[ed];
 }
 function daiSeasonEnd() {
   var L = G.dai, msgs = [];
