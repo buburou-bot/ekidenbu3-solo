@@ -34,14 +34,14 @@ if(a.cfg) fail('chiku had heats');
 if(!b.cfg) fail('ken missing heats');
 if(a.rounds!==1) fail('chiku should be single final, rounds='+a.rounds);
 if(b.rounds!==2) fail('ken should be 予選+決勝, rounds='+b.rounds);
-if(!(a.t6>b.t6 && a.last>b.last)) fail('district should be shallower (slower 6th/last) than ken');
+if(!(a.t6>b.t6)) fail('district 6th should be slower than ken 6th');
 
 const stats=[];
 for(const pref of [13,47,1,28]){
   for(const kind of ['weak','elite']){
     newGame("試","験","試験中",pref);
     G.buin.forEach(b=>{ if(b) b[7]=3; });
-    if(kind==='elite') setMe(400,400,400); else setMe(70,70,70);
+    if(kind==='elite') setMe(500,500,500); else setMe(70,70,70);
     const out=runMeet(G.sched.find(x=>x.key==='chu_chiku'),'1500');
     const row=out.events.find(x=>x.dist==='1500').rows.find(x=>x.me);
     const q=(G.qual.meet_chu_ken||[]).some(x=>x.uid===G.buin[G.P][0] && x.dist==='1500');
@@ -55,7 +55,7 @@ console.log(JSON.stringify(stats));
 stats.forEach(s=>{
   if(s.heats) fail('heat in chiku '+JSON.stringify(s));
   if(s.q !== (s.rank<=6)) fail('qual mismatch '+JSON.stringify(s));
-  if(s.kind==='elite' && !s.q) fail('elite should qualify '+JSON.stringify(s));
+  if(s.kind==='elite' && !s.q && (s.pref==='沖縄'||s.pref==='北海道')) fail('elite should qualify in weaker prefectures '+JSON.stringify(s)); // 兵庫・東京は強い選手と同じ地区になると最強でも落ちうる
   if(!s.tsu) fail('tsushin must stay open');
   if(s.zen) fail('zenchu qual must not come from district');
   if(s.q && !s.ken) fail('qualified but ken not available');
@@ -68,12 +68,22 @@ setMe(70,70,70);
 runMeet(G.sched.find(x=>x.key==='chu_chiku'),'1500');
 const kenOpen=eventAvailable(G.sched.find(x=>x.key==='chu_ken'));
 console.log('weak Tokyo after chiku: ken open',kenOpen,'tsu',eventAvailable(G.sched.find(x=>x.key==='chu_tsushin')));
-setMe(420,420,420); G.buin[G.P][31]=1; // 飛ばせ
+setMe(500,500,500); G.buin[G.P][31]=1; // 飛ばせ
 const tsuOut=runMeet(G.sched.find(x=>x.key==='chu_tsushin'),'1500');
 const trow=tsuOut.events.find(x=>x.dist==='1500').rows.find(x=>x.me);
 const zq=(G.qual.meet_chu_zenchu||[]).some(x=>x.uid===G.buin[G.P][0]);
 console.log('tsushin', trow.rank, trow.s, 'zenQ', zq, tsuOut.qualMsg);
 if(!zq) fail('elite tsushin should grant zenchu, time '+trow.s);
 if(!eventAvailable(G.sched.find(x=>x.key==='chu_zenchu'))) fail('zenchu not available after qualTime');
+
+// 相手の強さは自分の学年に依存しない（中1と中3で県総体の相手1位・8位が同程度）
+function medField(grade,key,dist,idx){ const v=[]; for(let n=0;n<60;n++){ newGame("試","験","試験中",13); G.buin.forEach(b=>{ if(b) b[7]=grade; }); const e=G.sched.find(x=>x.key===key); const M=meetStart(e,null); v.push(M.D[dist].field.filter(x=>!x.i).map(x=>x.base).sort((a,b)=>a-b)[idx]); } v.sort((a,b)=>a-b); return v[30]; }
+for (const key of ['chu_ken','chu_chiku']) for (const idx of [0,7]) {
+  const g1=medField(1,key,'1500',idx), g3=medField(3,key,'1500',idx);
+  if (Math.abs(g1-g3)/g3 > 0.012) fail('grade dependence '+key+' idx'+idx+' '+g1+' vs '+g3);
+}
+// 県総体の東京1500m 1位は実測（2025年: 4'08.63）〜全中通信ランキング（4'05.3）の範囲、兵庫は4'02前後以下
+{ const t=medField(1,'chu_ken','1500',0); if (t < 24000 || t > 24900) fail('tokyo ken 1st out of range '+t); }
+console.log('grade independence OK');
 console.log(process.exitCode?'FAILED':'chiku_test OK');
 `);

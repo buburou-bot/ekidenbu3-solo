@@ -94,8 +94,8 @@ var MEET = {
   // 全中標準記録（2026年男子）：800 1'59''00 / 1500 4'06''50 / 3000 8'55''50
   // 出典: 全国中学校陸上選手権2026年標準記録（陸上競技モバイル / 月刊陸上競技）
   // prefLevel: 相手選手のタイムを選択中の都道府県の実データ（data_pref.js）から作る。heats: 800/1500は予選→決勝
-  // 地区総体: 一発決勝。各種目6位以内が県総体へ。fieldN=24・rankStep=2.5 で県大会より一段浅い相手にする
-  chu_chiku: { name: "地区中学総体", dists: ["800", "1500", "3000"], prefLevel: true, fieldN: 24, rankStep: 2.5, lvl: 0.07, qualTop: 6, next: "chu_ken" },
+  // 地区総体: 一発決勝。各種目6位以内が県総体へ。24人。県の記録表の約1/5（D=5）の選手が入る地区を再現（rivalBaseTimes）
+  chu_chiku: { name: "地区中学総体", dists: ["800", "1500", "3000"], prefLevel: true, fieldN: 24, district: { D: 5, step: 2.2, cap: 14 }, lvl: 0.07, qualTop: 6, next: "chu_ken" },
   chu_ken: { name: "県中学総体", dists: ["800", "1500", "3000"], prefLevel: true, heats: true, lvl: 0.07, needQual: true, next: "chu_zenchu", qualTime: { "800": 11900, "1500": 24650, "3000": 53550 } },
   chu_tsushin: { name: "県通信陸上", dists: ["800", "1500", "3000"], prefLevel: true, heats: true, lvl: 0.07, next: "chu_zenchu", qualTime: { "800": 11900, "1500": 24650, "3000": 53550 } },
   chu_zenchu: { name: "全日本中学校選手権（全中）", dists: ["800", "1500", "3000"], heats: true, lvl: 0.0, needQual: true },
@@ -124,8 +124,11 @@ function prefTime(ed, dist, rank) { // 県内 rank 位相当の記録[cs]。存�
     var k0 = Math.max(0, n - 6), slope = n > 1 ? Math.max(1.5, (arr[n - 1] - arr[k0]) / Math.max(1, n - 1 - k0)) : 3;
     t = arr[n - 1] + (rank - n) * slope;
   }
-  // 県大会の下位は「指定大会に出た人だけ」の実データだと極端に遅く（または少なく）なるので、8位相当の1.07〜1.10倍で頭打ち
-  if (rank > 8) { var t8 = arr[Math.min(7, n - 1)]; t = Math.min(t, t8 * (dist === "800" ? 1.07 : 1.10)); }
+  // 県大会の下位は「指定大会に出た人だけ」の実データだと極端に遅く（または少なく）なるので、8位相当の+7%(800m)/+10%(その他)に漸近して頭打ち
+  if (rank > 8) { // 滑らかに頭打ち（同タイムの塊ができないように指数飽和: 8位+超過分 → 上限 t8*cap に漸近）
+    var t8 = arr[Math.min(7, n - 1)], maxEx = t8 * (dist === "800" ? 0.07 : 0.10), ex = Math.max(0, t - t8);
+    t = t8 + maxEx * (1 - Math.exp(-ex / maxEx));
+  }
   return Math.floor(t * 100);
 }
 function prefIdx(ed) { var p = PREFDATA[G.prefId]; return p ? (ed === "chu" ? p.idxC : p.idxH) : 0; }

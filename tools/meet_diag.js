@@ -9,7 +9,7 @@ for (const pid of [13,28,40,7,47,1,36,14]) {
     G.buin.forEach(b=>{ if(b) b[7]=grade; });
     const b=G.buin[G.P]; b[11]=b[12]=b[13]= grade===1?60:130; b[14]=b[15]=b[16]=400; b[21]=0; b[22]=0; b[18]=30;
     const e=G.sched.find(x=>x.key==='chu_ken');
-    G.entries={};
+    G.entries={}; G.qual={meet_chu_ken:[{uid:b[0],dist:'1500'}]};
     const M=meetStart(e,'1500');
     const D=M.D['1500'];
     const f=D.field.filter(x=>!x.i).map(x=>x.base).sort((a,c)=>a-c);

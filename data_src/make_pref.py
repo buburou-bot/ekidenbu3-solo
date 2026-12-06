@@ -17,7 +17,7 @@ for p in JIS:
       'chu':{ev:keep(chu[p][ev]) for ev in ['800','1500','3000']},
       'hs':{ev:keep(hs[p][ev]) for ev in ['800','1500','5000']},
       'ekiC':CHU_EKI[p],'ekiH':hse[p]['t'],'ekiHteam':hse[p]['team'],'ekiHrank':hse[p]['rank']})
-# 駅伝レベル指数: 3000m(5000m) の12位相当タイム と 全国駅伝代表の記録 を、全県の中央値に対する比で平均
+# 駅伝レベル指数（県総体補正の前の全中通信ランキングから算出）: 3000m(5000m) の12位相当タイム と 全国駅伝代表の記録 を、全県の中央値に対する比で平均
 def at(f,k):
     return f[k-1] if len(f)>=k else f[-1]+(k-len(f))*3.0
 mC3=statistics.median(at(r['chu']['3000'],12) for r in rows)
@@ -26,6 +26,23 @@ mEC=statistics.median(r['ekiC'] for r in rows); mEH=statistics.median(r['ekiH'] 
 for r in rows:
     r['idxC']=round(0.5*(at(r['chu']['3000'],12)/mC3-1)+0.5*(r['ekiC']/mEC-1),4)
     r['idxH']=round(0.5*(at(r['hs']['5000'],12)/mH5-1)+0.5*(r['ekiH']/mEH-1),4)
+# --- 2025年 県中学総体の実測上位8人（parse_ken.py）で上位を補正（中学の記録表のみ）---
+#  ・全中通信ランキングは「指定大会に出た3年生の年間ベスト」なので、県によっては上位が実際の県総体より遅い/速い。
+#  ・1〜8位: 実測値と表の同順位のうち速い方（県総体にエース級が不出場／ブログ転載で速い組が欠けた場合に、実力より遅くしないため）。
+#  ・9位以降: 表の記録のうち、補正後8位より遅いものを残す（足りない分は prefTime が末尾傾きで外挿）。
+KEN=json.load(open('real_ken_top8.json'))
+nken=0
+for i,r in enumerate(rows):
+    kr=KEN.get(str(i+1))
+    if not kr: continue
+    nken+=1; r['ken']=1
+    for ev in ['800','1500','3000']:
+        R=kr[ev]; T=r['chu'][ev]
+        top=[round(min(R[k], T[k]) if k<len(T) else R[k],1) for k in range(len(R))]
+        top.sort()
+        tail=[t for t in T if t>top[-1]]
+        r['chu'][ev]=(top+tail)[:NKEEP]
+print('県総体の実測で補正した県:',nken)
 js="// 自動生成: data_src/make_pref.py （出典は README.md 参照）\n// chu/hs: 各都道府県の記録を速い順に並べたもの（種目別、最大72人）[秒]。k位の相手選手のタイム = 配列[k-1]（下位の補間・頭打ちは logic_game.js の prefTime）\n// idxC/idxH: 県駅伝の強さ指数（正=弱い/負=強い）。ekiC/ekiH: 全国中学/高校駅伝2025の都道府県代表の記録[秒]\nconst PREFDATA = [null,\n"+",\n".join(json.dumps(r,ensure_ascii=False) for r in rows)+"\n];\n"
 open('../src/data_pref.js','w',encoding='utf-8').write(js)
 print(len(rows),'prefs; median chu3000@12=%.1f hs5000@12=%.1f'%(mC3,mH5))

@@ -50,21 +50,26 @@ function meetEntries(e, playerDist) {
 // 準決勝はなし。1ラウンド目（予選）は各組上位 auto 人＋それ以外のタイム上位で total 人が決勝へ。
 var HEAT_CFG = { "800": { size: 8, auto: 1, total: 8 }, "1500": { size: 8, auto: 2, total: 12 } };
 function heatCfg(m, d) { return (m.heats && HEAT_CFG[d]) ? HEAT_CFG[d] : null; }
-function fieldGradeScale() { // 3年(中)/全学年平均(高)の記録分布を、自分の学年の分布に換算
-  var e = ED[G.ed]; if (!e.gfRef) return 1;
-  var g = Math.max(1, Math.min(e.gf.length, me_b()[7]));
-  return e.gf[g - 1] / e.gfRef;
+function fieldGradeScale() { // 実際の大会は学年混合（上位は3年生中心）なので、相手の強さは自分の学年に依存させない
+  return 1;
 }
 function me_b() { return G.buin[G.P]; }
 function meetFieldN(m) { return m.fieldN || 48; }
-function prefRankOf(m, k) { // 県内順位相当。地区大会は rankStep で間引き、県大会より一段浅くする
-  return Math.max(1, Math.round((k - 0.4) * (m.rankStep || 1)));
+// 地区大会: 都道府県の記録表のうち「その地区に入る約 1/D の選手」を再現する。
+//  地区1位 ＝ 県内 b 位相当（b は幾何分布: 平均 ≒ D。12%ほどの確率で県1位級の選手が同じ地区にいる）
+//  地区k位 ＝ 県内 b+(k-1)*step 位相当
+function districtBase(m) {
+  var D = m.district.D, b = 1 + Math.floor(Math.log(Math.max(1e-9, R())) / Math.log(1 - 1 / D));
+  return Math.min(m.district.cap || 16, b);
 }
 function rivalBaseTimes(e, d) { // 相手 fieldN 人の基準タイム(cs)  index 1..N
   var m = MEET[e.key], n = meetFieldN(m), arr = [], k;
   if (m.prefLevel) {
-    var sc = fieldGradeScale();
-    for (k = 1; k <= n; k++) arr[k] = Math.floor(prefTime(G.ed, d, prefRankOf(m, k)) * sc * (1 + (R() - 0.5) * 0.012));
+    var sc = fieldGradeScale(), b0 = m.district ? districtBase(m) : 1;
+    for (k = 1; k <= n; k++) {
+      var pr = m.district ? Math.round(b0 + (k - 1) * m.district.step) : k;
+      arr[k] = Math.floor(prefTime(G.ed, d, pr) * sc * (1 + (R() - 0.5) * 0.012));
+    }
     // どのチームがどの順位かはランダム
     var ts = arr.slice(1);
     for (k = ts.length - 1; k > 0; k--) { var j = Math.floor(R() * (k + 1)); var tmp = ts[k]; ts[k] = ts[j]; ts[j] = tmp; }
