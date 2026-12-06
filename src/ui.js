@@ -30,6 +30,7 @@ function slotInfo(n) {
 function loadSlot(n) {
   var s = localStorage.getItem(SAVE_KEY + n); if (!s) return;
   var d = JSON.parse(s); G = d.G; uidSeq = d.uidSeq || 1000; EK = null;
+  ensureGrowAll();
   UI.scr = "game"; UI.tab = "main"; UI.race = null; UI.msgs = ["ロードしました（" + d.at + "）"]; render();
 }
 function autosave() { if (UI.scr === "game" && !UI.race && !G.pendingEdition && !G.ended) { try { localStorage.setItem(SAVE_KEY + "auto", JSON.stringify({ G: G, uidSeq: uidSeq, at: new Date().toLocaleString("ja-JP") })); } catch (e) { } } }
@@ -113,7 +114,8 @@ function msgHtml() {
 }
 function playerCard(i) {
   var b = G.buin[i];
-  var h = '<div class="big">' + esc(b[1] + " " + b[2]) + ' <span class="small">' + ED[G.ed].gradeLabel(Math.min(b[7], ED[G.ed].years)) + "　" + b[4] + "cm " + b[5] + "kg　" + PREF[b[6]] + "出身　性格：" + SEIKAKU[b[24]] + "</span></div>";
+  var sc = seichouName(b);
+  var h = '<div class="big">' + esc(b[1] + " " + b[2]) + ' <span class="small">' + ED[G.ed].gradeLabel(Math.min(b[7], ED[G.ed].years)) + "　" + Math.round(b[4]) + "cm " + Math.round(b[5]) + "kg　" + PREF[b[6]] + "出身　性格：" + SEIKAKU[b[24]] + (sc ? "　体の成長：" + sc : "") + "</span></div>";
   h += "<table>";
   [["スピード", 11], ["スタミナ", 12], ["精神力", 13]].forEach(function (x) {
     h += "<tr><td>" + x[0] + "</td><td>" + gradeSpan(b[x[1]]) + "</td></tr>";

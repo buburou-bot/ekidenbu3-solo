@@ -59,7 +59,7 @@ function dayOrd(d) { return d >= 91 ? d - 91 : d + 274; }
 // ---------------- 新規ゲーム ----------------
 function newGame(sei, mei, school, prefId) {
   G = {
-    ver: 1, ed: "chu", edYear: 1, year: 1, day: 91, N: 0, P: 0, buin: [null],
+    ver: 2, ed: "chu", edYear: 1, year: 1, day: 91, N: 0, P: 0, buin: [null],
     kihon: [], coachKihon: [], teamName: school || "桜ヶ丘中", career: [],
     hist: [], reki: {}, kukanRec: {}, log: [], qual: {}, entries: {}, pref: {},
     coachPtr: 0, sched: [], pool: [], dai: null, ended: false, lastNY: 0, uid: 1,

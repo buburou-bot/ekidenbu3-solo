@@ -8,7 +8,7 @@ code += `
   var lastY=-1, days=0, races=0;
   function snap(tag){ var b=G.buin[G.P];
     console.log(tag, ED[G.ed].short, ED[G.ed].gradeLabel(b[7]), 'stats', [b[11],b[12],b[13]].map(x=>x.toFixed(0)).join('/'), 'caps', [b[14],b[15],b[16]].map(x=>x.toFixed(0)).join('/'),
-      'PB 800', trackire(b[61]),'1500',trackire(b[33]),'3000',trackire(b[63]),'5000',trackire(b[34]),'10000',trackire(b[35]),'half',roadire(b[36]), 'eki',b[51],b[54]);
+      'PB 800', trackire(b[61]),'1500',trackire(b[33]),'3000',trackire(b[63]),'5000',trackire(b[34]),'10000',trackire(b[35]),'half',roadire(b[36]), 'eki',b[51],b[54], Math.round(b[4])+'cm', Math.round(b[5])+'kg', seichouName(b));
   }
   while(!G.ended && days<20000){
     if(G.pendingEdition){ snap('卒業'); if(G.offers) console.log('  scoutPts',G.scoutPts,'offers',JSON.stringify(G.offers.map(o=>prefName(o.pref)+':'+o.school+'+'+o.boost))); proceedEdition(undefined, (G.offers&&G.offers.length&&ACCEPT==='accept')?0:-1); if(G.ed==='kou') console.log('  → 高校', prefName(G.prefId), G.teamName); }

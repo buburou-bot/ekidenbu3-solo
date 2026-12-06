@@ -12,6 +12,7 @@ var DIST_LABEL = { "800": "800m", "1500": "1500m", "3000": "3000m", "5000": "500
 var PB_IDX = { "1500": [33, 37], "5000": [34, 38], "10000": [35, 39], "half": [36, 40], "800": [61, 62], "3000": [63, 64] };
 var IMAAKYO = { "800": 0.8, "1500": 1.5, "3000": 3, "5000": 5, "10000": 10, "half": 21.1 };
 var SEIKAKU = ["ふつう", "せっかち", "マイペース", "気分屋", "勝負師"]; // 原作は数値のみ表示（名称は推測で付与）
+var SEICHOU = [null, "早熟", "普通", "晩成"]; // 1早熟 2普通 3晩成（原作にはない。表示用。計算式には使わない）
 
 function gradeFactor(i) { var b = G.buin[i]; var e = ED[G.ed]; var g = Math.max(1, Math.min(e.gf.length, b[7])); return e.gf[g - 1]; }
 function nameOf(i) { var b = G.buin[i]; return b[1] + " " + b[2]; }
@@ -180,12 +181,12 @@ function makeMember(ed, grade, boost) {
   b[0] = uidSeq++;
   b[1] = randomSei(); b[2] = randomMei();
   b[3] = Math.floor(R() * 365) + 1;
-  b[4] = Math.floor(R() * 10) + Math.floor(R() * 10) + Math.floor(R() * 10) + 157;
-  b[5] = Math.floor((R() * 3 + 18) * b[4] * b[4] / 10000);
   b[6] = ((ed === "chu" || ed === "kou") && G && G.prefId && R() < 0.85) ? G.prefId : Math.floor(R() * 47) + 1;
   b[7] = grade;
   for (var k = 11; k <= 13; k++) { b[k] = genStat(ed, grade) + (boost ? Math.floor(boost * (0.6 + R() * 0.8)) : 0); b[k + 3] = genCap(ed, b[k]); }
   initCommon(b);
+  if (ed === "chu" || ed === "kou") initGrow(b, ed, grade);
+  else { b[4] = Math.floor(R() * 10) + Math.floor(R() * 10) + Math.floor(R() * 10) + 157; b[5] = Math.floor((R() * 3 + 18) * b[4] * b[4] / 10000); }
   return b;
 }
 function initCommon(b) {
@@ -208,14 +209,98 @@ function makePlayer(sei, mei) {
   var b = newMemberArray();
   b[0] = uidSeq++; b[1] = sei; b[2] = mei;
   b[3] = Math.floor(R() * 365) + 1;
-  b[4] = 150 + Math.floor(R() * 10); b[5] = Math.floor((R() * 3 + 17) * b[4] * b[4] / 10000);
   b[6] = Math.floor(R() * 47) + 1; b[7] = 1;
   for (var k = 11; k <= 13; k++) { b[k] = 20 + Math.floor(R() * 30); b[k + 3] = 340 + Math.floor(R() * 80); }
   initCommon(b);
   b[18] = 20 + Math.floor(R() * 40); b[22] = Math.floor(R() * 30) - 15;
+  initGrow(b, "chu", 1);
   return b;
 }
 
+
+// ---------------- 身長・体重の成長（表示のみ。練習・レースの計算式は変えない） ----------------
+// 文部科学省「学校保健統計」男子の4月1日満年齢の代表値（令和元年度前後の全国平均に準拠）。
+// 令和5年度は健診時期の延長で12歳が154.2cmと高く出るため、中1開始時点としては152.6cmを使う。
+// 12→17歳: 152.6, 159.7, 165.4, 168.4, 169.9, 170.8、18〜20歳で約171.4cmで止まる。
+var HT_AVG = [152.6, 159.7, 165.4, 168.4, 169.9, 170.8, 171.2, 171.4];
+function htAvgAt(t) { // t = 中1の4/1からの経過年
+  if (t <= 0) return HT_AVG[0];
+  var last = HT_AVG.length - 1;
+  if (t >= last) return HT_AVG[last];
+  var i = Math.floor(t), f = t - i;
+  return HT_AVG[i] + (HT_AVG[i + 1] - HT_AVG[i]) * f;
+}
+function fNormal(t) {
+  var a0 = HT_AVG[0], a1 = HT_AVG[HT_AVG.length - 1];
+  return Math.max(0, Math.min(1, (htAvgAt(t) - a0) / (a1 - a0)));
+}
+function fEarly(t) { return 1 - Math.exp(-Math.max(0, t) / 0.70); } // 中3で約94%、高1でほぼ完了
+function fLateTime(t) { return fNormal(Math.max(0, t - 0.6) * 0.78); } // 遅れて高校〜大学前半まで
+function statSum(b) { return (b[11] || 0) + (b[12] || 0) + (b[13] || 0); }
+function growYears(b) { return (!G || !b[66] || b[73] == null) ? 0 : Math.max(0, (G.year - b[73]) * 365 + dayOrd(G.day)) / 365; }
+function seichouName(b) { return SEICHOU[b[65]] || ""; }
+function rollAdult(typ) {
+  if (typ === 1) return 164 + Math.floor(R() * 15); // 164-178
+  if (typ === 2) return 163 + Math.floor(R() * 19); // 163-181
+  return 160 + Math.floor(R() * 26); // 160-185
+}
+function rollStartH(typ, adult) {
+  var h;
+  if (typ === 1) h = 152.6 + 6 + R() * 2 + (R() - 0.5) * 2; // 中1で平均+6〜8cm
+  else if (typ === 2) h = 152.6 + (R() + R() + R() - 1.5) * 4;
+  else h = 152.6 - 4 - R() * 3 + (R() - 0.5) * 2; // 中1で短め（おおよそ145〜149）
+  var room = typ === 1 ? 3 : typ === 2 ? 8 : 12;
+  return Math.round(Math.max(140, Math.min(h, adult - room)) * 10) / 10;
+}
+function heightNow(b) {
+  var typ = b[65], h0 = b[67], ad = b[66], t = growYears(b), f;
+  if (typ === 1) f = fEarly(t);
+  else if (typ === 2) f = fNormal(t);
+  else {
+    var fa = Math.max(0, Math.min(1, (statSum(b) - (b[68] || 0)) / 200));
+    var fl = fLateTime(t);
+    f = Math.max(fl, 0.85 * fa + 0.15 * fl);
+  }
+  f = Math.max(0, Math.min(1, f));
+  return h0 + (ad - h0) * f;
+}
+function weightNow(b) {
+  var f = b[66] === b[67] ? 1 : Math.max(0, Math.min(1, (b[4] - b[67]) / (b[66] - b[67])));
+  var bmi = (b[69] || 19) - 1.1 * (1 - f);
+  return bmi * b[4] * b[4] / 10000;
+}
+function applyBody(b) {
+  if (!b || !b[66]) return;
+  var h = heightNow(b);
+  if (!(b[4] > h)) b[4] = h; // 縮まない
+  var w = weightNow(b); // 更新後の身長で体重を出す
+  if (growYears(b) < 8 || b[4] < b[66] - 0.2) b[5] = w;
+  else if (!b[5]) b[5] = w;
+}
+function initGrow(b, ed, grade, migrate) {
+  if (!b || b[66]) { applyBody(b); return; }
+  if (ed !== "chu" && ed !== "kou" && !(migrate && b === (G && G.buin && G.buin[G.P]))) return;
+  var typ = 1 + Math.floor(R() * 3);
+  if (migrate && b[4] >= 150 && b[4] <= 159 && (!G || G.ed === "chu")) typ = b[4] <= 152 ? 3 : b[4] <= 156 ? 2 : 1;
+  var adult = rollAdult(typ);
+  if (migrate && b[4] > adult) adult = Math.min(185, Math.round(b[4]) + 2);
+  var h0 = (migrate && b[4] >= 145 && b[4] <= 162 && (!G || G.ed === "chu" && b[7] === 1)) ? b[4] : rollStartH(typ, adult);
+  var yOff = (ed === "kou" ? 3 : ed === "dai" ? 6 : ed === "sha" ? 10 : 0) + Math.max(0, (grade || 1) - 1);
+  b[65] = typ; b[66] = adult; b[67] = h0;
+  b[68] = (grade <= 1 && ed === "chu") ? statSum(b) : Math.max(40, statSum(b) - 35 * yOff);
+  b[69] = 18.2 + R() * 2.0;
+  b[73] = (G && G.year != null) ? G.year - yOff : 1 - yOff; // 0や負もあり（中2・中3で入部したチームメイト）
+  applyBody(b);
+}
+function ensureGrowAll() {
+  if (!G || !G.buin) return;
+  for (var i = 1; i <= G.N; i++) {
+    var b = G.buin[i];
+    if (!b) continue;
+    if (b[66]) { applyBody(b); continue; }
+    if (i === G.P || G.ed === "chu" || G.ed === "kou") initGrow(b, G.ed, b[7], true);
+  }
+}
 // ---------------- 対戦チーム名 ----------------
 var TEAMNAMES = {
   chu: ["桜ヶ丘中", "東山中", "西原中", "北野中", "南台中", "緑ヶ丘中", "若葉中", "青葉中", "旭中", "朝日中", "松風中", "白樺中", "富士見中", "大和中", "明星中", "光陽中", "清水中", "港南中", "浜田中", "山手中", "城北中", "中央中", "高台中", "泉中", "川辺中", "春日中", "稲葉中", "千歳中", "宮前中", "平岡中"],
