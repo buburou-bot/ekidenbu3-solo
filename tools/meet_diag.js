@@ -1,6 +1,6 @@
 // 県総体フィールドの診断: node tools/meet_diag.js
 const fs=require('fs');
-const code=['data_orig.js','data_pref.js','logic_core.js','logic_game.js','logic_flow.js','logic_race.js','logic_ekiden.js'].map(f=>fs.readFileSync(__dirname+'/../src/'+f,'utf8')).join('\n');
+const code=['data_orig.js','data_pref.js','data_chu_eki.js','logic_core.js','logic_game.js','logic_flow.js','logic_race.js','logic_ekiden.js'].map(f=>fs.readFileSync(__dirname+'/../src/'+f,'utf8')).join('\n');
 eval(code+`
 for (const pid of [13,28,40,7,47,1,36,14]) {
   newGame("診","断","試験中",pid);

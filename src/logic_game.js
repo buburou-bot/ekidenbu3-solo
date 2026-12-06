@@ -73,8 +73,8 @@ function mkSec(km, up, down, type) {
   return [base, r2(0.12 + 0.011 * km), r2(0.02 * km), r2(0.021 * km - 0.01), up, down, type, km, Math.round(base * 1.11)];
 }
 var EKIDEN = {
-  chu_ken: { name: "県中学駅伝", prefLevel: true, lvl: 0.06, spread: 0.14, slot: 8, target: 3, qualTop: 1, next: "chu_zen", secs: [mkSec(3, 0, 0, 3), mkSec(3, 1, 0, 7), mkSec(3, 0, 1, 11), mkSec(3, 0, 0, 6), mkSec(3, 1, 1, 12), mkSec(3, 0, 0, 8)] },
-  chu_zen: { name: "全国中学駅伝", lvl: 0.0, spread: 0.04, slot: 12, target: 8, needQual: true, secs: [mkSec(3, 1, 0, 3), mkSec(3, 1, 1, 7), mkSec(3, 1, 1, 11), mkSec(3, 1, 1, 6), mkSec(3, 1, 1, 12), mkSec(3, 1, 1, 8)] },
+  chu_ken: { name: "県中学駅伝", prefLevel: true, lvl: 0.06, spread: 0.14, slot: 8, target: 3, qualTop: 1, next: "chu_zen", aceLeg: 0, secs: [mkSec(3, 0, 0, 3), mkSec(3, 1, 0, 7), mkSec(3, 0, 1, 11), mkSec(3, 0, 0, 6), mkSec(3, 1, 1, 12), mkSec(3, 0, 0, 8)] },
+  chu_zen: { name: "全国中学駅伝", lvl: 0.0, spread: 0.04, slot: 12, target: 8, needQual: true, aceLeg: 0, secs: [mkSec(3, 1, 0, 3), mkSec(3, 1, 1, 7), mkSec(3, 1, 1, 11), mkSec(3, 1, 1, 6), mkSec(3, 1, 1, 12), mkSec(3, 1, 1, 8)] },
   kou_ken: { name: "県高校駅伝", prefLevel: true, lvl: 0.04, spread: 0.12, slot: 8, target: 3, qualTop: 1, next: "kou_zen", secs: [mkSec(10, 1, 0, 1), mkSec(3, 0, 0, 5), mkSec(8.1075, 1, 1, 6), mkSec(8.0875, 1, 0, 8), mkSec(3, 0, 1, 12), mkSec(5, 0, 1, 2), mkSec(5, 0, 0, 14)] },
   kou_zen: { name: "全国高校駅伝", lvl: 0.0, spread: 0.04, slot: 12, target: 8, needQual: true, secs: [mkSec(10, 2, 0, 1), mkSec(3, 0, 0, 5), mkSec(8.1075, 1, 2, 6), mkSec(8.0875, 2, 1, 8), mkSec(3, 0, 1, 12), mkSec(5, 0, 2, 2), mkSec(5, 0, 1, 14)] },
   sha_east: { name: "東日本実業団駅伝", lvl: 0.02, spread: 0.06, slot: 8, target: 8, qualTop: 12, next: "sha_ny", secs: [mkSec(12.2, 1, 0, 1), mkSec(13.6, 0, 1, 4), mkSec(15.6, 2, 1, 6), mkSec(7.6, 0, 0, 5), mkSec(15.8, 1, 2, 9), mkSec(8.4, 0, 0, 12), mkSec(13.0, 1, 1, 14)] },

@@ -17,7 +17,13 @@ function coachOrder(spec) {
   for (var i = 1; i <= G.N; i++) cand.push(i);
   cand.sort(function (a, b) { return (G.buin[a][18] >= 120) - (G.buin[b][18] >= 120) || sumStat(b) - sumStat(a); });
   var pool = cand.slice(0, Math.max(n, cand.filter(function (i) { return G.buin[i][18] < 120; }).length));
-  var secIdx = spec.secs.map(function (s, k) { return k; }).sort(function (a, b) { return spec.secs[b][0] - spec.secs[a][0]; });
+  var ace = (spec.aceLeg != null) ? spec.aceLeg : -1;
+  var secIdx = spec.secs.map(function (s, k) { return k; }).sort(function (a, b) {
+    if (a === ace) return -1;
+    if (b === ace) return 1;
+    var dlen = spec.secs[b][0] - spec.secs[a][0];
+    return dlen || (a - b); // 距離が同じなら1区（若い番号）を優先
+  });
   var order = [], used = {};
   secIdx.forEach(function (k) {
     var best = null, bv = 1e9;
@@ -49,6 +55,7 @@ function ekidenSetup(e) {
   }
   EK = { e: e, key: e.key, spec: spec, ourSlot: ourSlot, teams: teams, order: coachOrder(spec), sec: 0, times: [], cum: [], secRank: [], cumRank: [], started: false, done: false };
   for (s = 1; s <= 16; s++) { EK.times[s] = []; EK.cum[s] = 0; }
+  if (e.key === "chu_ken" || e.key === "chu_zen") chuEkiAssignOpponents(teams, e.key);
   return EK;
 }
 function playerSection() { for (var k = 0; k < EK.order.length; k++) if (EK.order[k] === G.P) return k; return -1; }
@@ -85,6 +92,10 @@ function ekidenStep() { // 1区間ぶん計算（原作 総合１）
     if (t.ours) {
       var i = EK.order[k];
       time = ekidenSecTime(i, sec, false);
+    } else if (t.legs) {
+      var formC = G.ed === "dai" ? G.dai.form[t.tid] : G.pool[t.pid].form;
+      time = Math.round(t.legs[k] * (1 + ((formC || 3) - 3) * 0.004));
+      if (k > 0 && EK.times[s][0] && time <= EK.times[s][0]) time = EK.times[s][0] + 2;
     } else {
       var d = G.ed === "dai" ? ORIG.daikijo[t.tid] : G.pool[t.pid].d;
       var form = G.ed === "dai" ? G.dai.form[t.tid] : G.pool[t.pid].form;
@@ -162,6 +173,66 @@ function ekidenFinish() {
   if (!G.kukanRec[tk] || EK.cum[EK.ourSlot] < G.kukanRec[tk].t) G.kukanRec[tk] = { t: EK.cum[EK.ourSlot], y: G.year, team: G.teamName };
   if (playerSection() < 0) addHist(G.P, EK.spec.name, "補欠", "チーム" + pos + "位");
   G.entries["done" + EK.e.id] = true;
+}
+
+
+// ---------------- 中学駅伝の相手タイム（2025実測の3km換算 / 全中公式） ----------------
+function chuEkiInterp(arr, rank) {
+  var knots = [1, 5, 10, 16];
+  if (rank <= knots[0]) return arr[0];
+  if (rank >= knots[3]) return arr[3];
+  var i;
+  for (i = 0; i < 3; i++) {
+    if (rank <= knots[i + 1]) {
+      var t = (rank - knots[i]) / (knots[i + 1] - knots[i]);
+      return arr[i] + t * (arr[i + 1] - arr[i]);
+    }
+  }
+  return arr[3];
+}
+function chuEkiTargetsFor(key) {
+  if (key === "chu_zen") return (typeof CHU_ZEN_EKI !== "undefined") ? CHU_ZEN_EKI : null;
+  if (typeof CHU_KEN_EKI !== "undefined" && G.prefId && CHU_KEN_EKI[G.prefId]) return CHU_KEN_EKI[G.prefId];
+  return null;
+}
+function chuEkiMakeLegs(tg, rank) {
+  var T = chuEkiInterp(tg.tot, rank), A = chuEkiInterp(tg.ace, rank);
+  if (!(T > 0)) return null;
+  if (!(A > 0) || A >= T / 6 * 0.995) A = T / 6 * 0.96;
+  var rest = T - A, w = [], s = 0, i, x;
+  for (i = 0; i < 5; i++) { x = 1 + (R() - 0.5) * 0.06; w.push(x); s += x; }
+  var legs = [Math.round(A)], used = 0, v;
+  for (i = 0; i < 5; i++) {
+    v = (i === 4) ? (rest - used) : (rest * w[i] / s);
+    v = Math.round(v);
+    if (i < 4) used += v;
+    if (v <= legs[0]) v = legs[0] + 2;
+    legs.push(v);
+  }
+  var sum = 0; for (i = 0; i < 6; i++) sum += legs[i];
+  var diff = Math.round(T) - sum;
+  while (diff !== 0) {
+    var k = 1, worst = legs[1];
+    for (i = 2; i < 6; i++) {
+      if ((diff > 0 && legs[i] >= worst) || (diff < 0 && legs[i] <= worst && legs[i] > legs[0] + 2)) {
+        worst = legs[i]; k = i;
+      }
+    }
+    if (diff > 0) { legs[k]++; diff--; }
+    else { if (legs[k] <= legs[0] + 2) break; legs[k]--; diff++; }
+  }
+  return legs;
+}
+function chuEkiAssignOpponents(teams, key) {
+  var tg = chuEkiTargetsFor(key);
+  if (!tg || !tg.tot) return;
+  var rnk = 1, s;
+  for (s = 1; s <= 16; s++) {
+    if (teams[s].ours) continue;
+    teams[s].fieldRank = rnk;
+    teams[s].legs = chuEkiMakeLegs(tg, rnk);
+    rnk++;
+  }
 }
 
 // =====================================================================

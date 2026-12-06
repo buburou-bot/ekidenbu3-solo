@@ -19,21 +19,34 @@ function me() { return G.buin[G.P]; }
 function rebName(r) { return menurot[r]; }
 
 // ---------------- 保存 ----------------
+function packSave() { return { ver: 2, G: G, uidSeq: uidSeq, at: new Date().toLocaleString("ja-JP") }; }
 function saveSlot(n) {
   if (UI.scr !== "game") return false;
-  var data = { G: G, uidSeq: uidSeq, at: new Date().toLocaleString("ja-JP") };
-  try { localStorage.setItem(SAVE_KEY + n, JSON.stringify(data)); return true; } catch (e) { alert("保存できませんでした：" + e); return false; }
+  try { localStorage.setItem(SAVE_KEY + n, JSON.stringify(packSave())); return true; } catch (e) { alert("保存できませんでした：" + e); return false; }
 }
 function slotInfo(n) {
   try { var s = localStorage.getItem(SAVE_KEY + n); if (!s) return null; var d = JSON.parse(s); var b = d.G.buin[d.G.P]; return d.at + "　" + ED[d.G.ed].name + " " + ED[d.G.ed].gradeLabel(b[7]) + "　" + b[1] + " " + b[2] + "（" + d.G.teamName + "）"; } catch (e) { return null; }
 }
 function loadSlot(n) {
-  var s = localStorage.getItem(SAVE_KEY + n); if (!s) return;
-  var d = JSON.parse(s); G = d.G; uidSeq = d.uidSeq || 1000; EK = null;
-  ensureGrowAll();
-  UI.scr = "game"; UI.tab = "main"; UI.race = null; UI.msgs = ["ロードしました（" + d.at + "）"]; render();
+  var s = null;
+  try { s = localStorage.getItem(SAVE_KEY + n); } catch (e) { return; }
+  if (!s) return;
+  try {
+    var d = JSON.parse(s); G = d.G; uidSeq = d.uidSeq || 1000; EK = null;
+    ensureGrowAll();
+    UI.scr = "game"; UI.tab = "main"; UI.race = null; UI.msgs = ["ロードしました（" + d.at + "）"]; render();
+  } catch (e) { alert("ロードできませんでした：" + e); }
 }
-function autosave() { if (UI.scr === "game" && !UI.race && !G.pendingEdition && !G.ended) { try { localStorage.setItem(SAVE_KEY + "auto", JSON.stringify({ G: G, uidSeq: uidSeq, at: new Date().toLocaleString("ja-JP") })); } catch (e) { } } }
+function autosave() {
+  // レース中は会場へ入る直前（大会の朝）のデータを残す。卒業確認・引退後も保存する。
+  if (UI.scr !== "game" || UI.race) return;
+  try { localStorage.setItem(SAVE_KEY + "auto", JSON.stringify(packSave())); } catch (e) { }
+}
+function hasSlot(n) { return !!slotInfo(n); }
+function continueFrom() {
+  if (hasSlot("auto")) loadSlot("auto");
+  else go("load");
+}
 
 // ---------------- 描画のメイン ----------------
 function render() {
@@ -49,13 +62,13 @@ function go(scr) { UI.scr = scr; UI.scrollTop = true; render(); }
 function viewTitle() {
   return '<header><span class="ttl">駅伝部ゲーム3　ひとり立ち編</span><span class="sub">中学生編 → 高校生編 → 大学編 → 社会人編</span></header><div class="wrap">' +
     '<div class="card center"><p class="big">駅伝部ゲーム3　ひとり立ち編</p><p>原作「駅伝部ゲーム3 ver.1.00」の練習・レース計算式をそのまま使い、<br>自分ひとりの選手として 中学 → 高校 → 大学 → 社会人 の陸上人生を走るゲームです。</p>' +
-    '<p><button class="b" onclick="go(\'new\')">はじめから</button> <button class="b sec" onclick="go(\'load\')">つづきから</button></p></div>' +
+    '<p><button class="b" onclick="continueFrom()">続きから</button> <button class="b" onclick="go(\'new\')">はじめから</button> <button class="b sec" onclick="go(\'load\')">セーブを選ぶ</button></p></div>' +
     '<div class="card"><h3>あそびかた</h3><ul class="small" style="line-height:1.7">' +
     '<li>毎日の練習メニュー（ローテ／スピ・スタ・精神 1〜4／休養日）を選んで「1日すすめる」。自分以外の部員は、監督が各自の能力に合った強度の練習をつけます。</li>' +
     '<li>1〜4 の数字が大きいほど練習の目標値が高く、能力が高い人ほど伸びます（原作と同じ）。疲労がたまると調子が落ち、ケガもしやすくなります。</li>' +
     '<li>記録会（800m〜ハーフ）、個人戦（中学は地区総体→県総体・県通信・全中、高校は県総体・地区・IH など）、クロカン・ハーフ、駅伝に出場します。駅伝のオーダーは監督が決めますが、選ばれたら自分の区間を変えられます。</li>' +
     '<li>中学生編・高校生編はチームメイト10人、大学編・社会人編は原作と同じ24人体制です。</li>' +
-    '<li>セーブはブラウザ（localStorage）に3スロット＋オートセーブ。</li></ul></div></div>';
+    '<li>進行（練習・大会後・編の移行）のたびにブラウザへ自動セーブされます。タイトルの「続きから」で最新のオートセーブを再開できます。手動セーブは3スロットあります。</li></ul></div></div>';
 }
 function viewNew() {
   return '<header><span class="ttl">はじめから</span></header><div class="wrap"><div class="card">' +
@@ -71,10 +84,11 @@ function startNew() {
   newGame(sei, mei, sc, pid);
   UI.scr = "game"; UI.tab = "main"; UI.race = null;
   UI.msgs = [prefName(pid) + "の " + sc + " 陸上部（駅伝部）に入部しました！　中学生編スタート"];
+  autosave();
   render();
 }
 function viewLoad() {
-  var h = '<header><span class="ttl">つづきから</span></header><div class="wrap"><div class="card">';
+  var h = '<header><span class="ttl">セーブを選ぶ</span></header><div class="wrap"><div class="card">';
   ["1", "2", "3", "auto"].forEach(function (n) {
     var i = slotInfo(n);
     h += "<p>" + (n === "auto" ? "オート" : "スロット" + n) + "：" + (i ? esc(i) + ' <button class="b" onclick="loadSlot(\'' + n + '\')">ロード</button>' : '<span class="small">（なし）</span>') + "</p>";

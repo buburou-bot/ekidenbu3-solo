@@ -1,6 +1,6 @@
 // 地区総体の日程・一発決勝・通過ルール・フィールドの深さ
 const fs=require('fs');
-const code=['data_orig.js','data_pref.js','logic_core.js','logic_game.js','logic_flow.js','logic_race.js','logic_ekiden.js'].map(f=>fs.readFileSync(__dirname+'/../src/'+f,'utf8')).join('\n');
+const code=['data_orig.js','data_pref.js','data_chu_eki.js','logic_core.js','logic_game.js','logic_flow.js','logic_race.js','logic_ekiden.js'].map(f=>fs.readFileSync(__dirname+'/../src/'+f,'utf8')).join('\n');
 function fail(m){ console.error('FAIL',m); process.exitCode=1; }
 eval(code+`
 newGame("試","験","試験中",13);

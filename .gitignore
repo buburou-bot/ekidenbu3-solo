@@ -8,3 +8,5 @@ data_src/*.html
 data_src/hs2025.pdf
 data_src/ken/*
 !data_src/ken/urls.txt
+data_src/chu_eki/
+data_src/chu_eki_2025/

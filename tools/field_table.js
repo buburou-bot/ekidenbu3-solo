@@ -1,7 +1,7 @@
 // 地区/県中学総体の相手フィールド 1/3/6/8位 の中央値（200回抽選）: node tools/field_table.js [grade] ; SRC=別ディレクトリ で過去版と比較可
 const fs=require('fs');
 const SRC=process.env.SRC||(__dirname+'/../src');
-const code=['data_orig.js','data_pref.js','logic_core.js','logic_game.js','logic_flow.js','logic_race.js','logic_ekiden.js'].map(f=>fs.readFileSync(SRC+'/'+f,'utf8')).join('\n');
+const code=['data_orig.js','data_pref.js','data_chu_eki.js','logic_core.js','logic_game.js','logic_flow.js','logic_race.js','logic_ekiden.js'].map(f=>fs.readFileSync(SRC+'/'+f,'utf8')).join('\n');
 const grade=+(process.argv[2]||2);
 eval(code+`
 const PL=[[13,'東京'],[28,'兵庫'],[40,'福岡'],[20,'長野'],[5,'秋田'],[47,'沖縄']];

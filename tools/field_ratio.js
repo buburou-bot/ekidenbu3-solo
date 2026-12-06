@@ -2,7 +2,7 @@
 // 使い方: node tools/field_ratio.js ; SRC=別ディレクトリ で過去版と比較
 const fs=require('fs');
 const SRC=process.env.SRC||(__dirname+'/../src');
-const code=['data_orig.js','data_pref.js','logic_core.js','logic_game.js','logic_flow.js','logic_race.js','logic_ekiden.js'].map(f=>fs.readFileSync(SRC+'/'+f,'utf8')).join('\n');
+const code=['data_orig.js','data_pref.js','data_chu_eki.js','logic_core.js','logic_game.js','logic_flow.js','logic_race.js','logic_ekiden.js'].map(f=>fs.readFileSync(SRC+'/'+f,'utf8')).join('\n');
 eval(code+`
 const PL=[[13,'東京'],[28,'兵庫'],[40,'福岡'],[20,'長野'],[5,'秋田'],[47,'沖縄'],[1,'北海道'],[38,'愛媛']];
 const N=200, KS=[1,3,6,8,12,20];
