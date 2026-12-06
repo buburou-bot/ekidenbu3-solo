@@ -56,30 +56,35 @@ function fieldGradeScale() { // 3年(中)/全学年平均(高)の記録分布を
   return e.gf[g - 1] / e.gfRef;
 }
 function me_b() { return G.buin[G.P]; }
-function rivalBaseTimes(e, d) { // 相手48人の基準タイム(cs)  index 1..48
-  var m = MEET[e.key], arr = [], k;
+function meetFieldN(m) { return m.fieldN || 48; }
+function prefRankOf(m, k) { // 県内順位相当。地区大会は rankStep で間引き、県大会より一段浅くする
+  return Math.max(1, Math.round((k - 0.4) * (m.rankStep || 1)));
+}
+function rivalBaseTimes(e, d) { // 相手 fieldN 人の基準タイム(cs)  index 1..N
+  var m = MEET[e.key], n = meetFieldN(m), arr = [], k;
   if (m.prefLevel) {
     var sc = fieldGradeScale();
-    for (k = 1; k <= 48; k++) arr[k] = Math.floor(prefTime(G.ed, d, k) * sc * (1 + (R() - 0.5) * 0.012));
+    for (k = 1; k <= n; k++) arr[k] = Math.floor(prefTime(G.ed, d, prefRankOf(m, k)) * sc * (1 + (R() - 0.5) * 0.012));
     // どのチームがどの順位かはランダム
     var ts = arr.slice(1);
     for (k = ts.length - 1; k > 0; k--) { var j = Math.floor(R() * (k + 1)); var tmp = ts[k]; ts[k] = ts[j]; ts[j] = tmp; }
-    for (k = 1; k <= 48; k++) arr[k] = ts[k - 1];
+    for (k = 1; k <= n; k++) arr[k] = ts[k - 1];
   } else {
     var mult = ED[G.ed].ref * (1 + m.lvl);
-    for (k = 1; k <= 48; k++) arr[k] = Math.floor(rivalMeetTime(d, k) * mult);
+    for (k = 1; k <= n; k++) arr[k] = Math.floor(rivalMeetTime(d, k) * mult);
   }
   return arr;
 }
 function meetStart(e, playerDist) {
   setShiji();
   var m = MEET[e.key], ent = meetEntries(e, playerDist);
-  var ourSlot = G.ed === "dai" ? G.dai.seed : 8;
-  var names = rivalNames16(ourSlot);
+  var n = meetFieldN(m), nTeams = n / 3;
+  var ourSlot = G.ed === "dai" ? G.dai.seed : nTeams;
+  var names = rivalNamesN(nTeams, ourSlot);
   var M = { e: e, m: m, D: {}, playerDist: null, out: { kind: "meet", title: m.name, events: [] } };
   m.dists.forEach(function (d) {
     var base = rivalBaseTimes(e, d), field = [];
-    for (var k = 1; k <= 48; k++) field.push({ team: names[Math.floor((k - 1) / 3) + 1], teamSlot: Math.floor((k - 1) / 3) + 1, who: "", base: base[k] });
+    for (var k = 1; k <= n; k++) field.push({ team: names[Math.floor((k - 1) / 3) + 1], teamSlot: Math.floor((k - 1) / 3) + 1, who: "", base: base[k] });
     field = field.filter(function (x) { return x.teamSlot !== ourSlot; });
     ent[d].forEach(function (i) { field.push({ team: G.teamName, teamSlot: ourSlot, who: nameOf(i), i: i, me: i === G.P, base: 0 }); });
     var D = { dist: d, field: field, cfg: heatCfg(m, d), stage: 0, alive: field.slice(), rounds: [], done: false, prep: null };
@@ -195,16 +200,18 @@ function runMeet(e, playerDist) { // 一括実行（テスト・自動進行用�
 function scoutNote(m, rank) {
   if (G.ed !== "chu") return;
   var p = rank === 1 ? 4 : rank <= 3 ? 3 : rank <= 8 ? 2 : rank <= 16 ? 1 : 0;
+  if (m === MEET.chu_chiku) p = rank === 1 ? 2 : rank <= 3 ? 1 : 0; // 地区は評価を控えめに
   if (m === MEET.chu_zenchu) p += 2 + (rank <= 8 ? 3 : 0);
   G.scoutPts = (G.scoutPts || 0) + p;
 }
-function rivalNames16(ourSlot) {
+function rivalNamesN(nTeams, ourSlot) {
   var names = [null];
-  if (G.ed === "dai") { for (var s = 1; s <= 16; s++) names[s] = teamName36(G.dai.order[s]); return names; }
+  if (G.ed === "dai") { for (var s = 1; s <= nTeams; s++) names[s] = teamName36(G.dai.order[s]); return names; }
   var p = 0;
-  for (var s2 = 1; s2 <= 16; s2++) { if (s2 === ourSlot) names[s2] = G.teamName; else { names[s2] = G.pool[p % G.pool.length].d[0]; p++; } }
+  for (var s2 = 1; s2 <= nTeams; s2++) { if (s2 === ourSlot) names[s2] = G.teamName; else { names[s2] = G.pool[p % G.pool.length].d[0]; p++; } }
   return names;
 }
+function rivalNames16(ourSlot) { return rivalNamesN(16, ourSlot); }
 
 // ---------------- クロカン・ハーフ（原作 frame115〜127 方式、80人） ----------------
 function runRoad(e) {

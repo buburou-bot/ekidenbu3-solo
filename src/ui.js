@@ -52,7 +52,7 @@ function viewTitle() {
     '<div class="card"><h3>あそびかた</h3><ul class="small" style="line-height:1.7">' +
     '<li>毎日の練習メニュー（ローテ／スピ・スタ・精神 1〜4／休養日）を選んで「1日すすめる」。自分以外の部員は、監督が各自の能力に合った強度の練習をつけます。</li>' +
     '<li>1〜4 の数字が大きいほど練習の目標値が高く、能力が高い人ほど伸びます（原作と同じ）。疲労がたまると調子が落ち、ケガもしやすくなります。</li>' +
-    '<li>記録会（800m〜ハーフ）、個人戦（総体・全中・インターハイ・インカレ等）、クロカン・ハーフ、駅伝に出場します。駅伝のオーダーは監督が決めますが、選ばれたら自分の区間を変えられます。</li>' +
+    '<li>記録会（800m〜ハーフ）、個人戦（中学は地区総体→県総体・県通信・全中、高校は県総体・地区・IH など）、クロカン・ハーフ、駅伝に出場します。駅伝のオーダーは監督が決めますが、選ばれたら自分の区間を変えられます。</li>' +
     '<li>中学生編・高校生編はチームメイト10人、大学編・社会人編は原作と同じ24人体制です。</li>' +
     '<li>セーブはブラウザ（localStorage）に3スロット＋オートセーブ。</li></ul></div></div>';
 }
@@ -61,7 +61,7 @@ function viewNew() {
     '<p>姓 <input type="text" id="nsei" value="走井" size="8"> 名 <input type="text" id="nmei" value="一人" size="8"></p>' +
     '<p>中学校名 <input type="text" id="nschool" value="桜ヶ丘中" size="12"></p>' +
     '<p>都道府県 <select id="npref">' + PREFDATA.slice(1).map(function (p, k) { return '<option value="' + (k + 1) + '"' + (k + 1 === 13 ? " selected" : "") + ">" + p.n + "</option>"; }).join("") + "</select></p>" +
-    '<p class="small">県総体・県通信・県駅伝などで対戦する選手は、選んだ都道府県の実際のレベル（2025年の記録）に合わせたタイムで走ります。強い県ほど予選を突破するのも大変です。チームメイトの名前・能力はランダムです。</p>' +
+    '<p class="small">県総体・県通信・県駅伝などで対戦する選手は、選んだ都道府県の実際のレベル（2025年の記録）に合わせたタイムで走ります。中学は6月上旬の地区総体（800m・1500mは一発決勝）で各種目6位以内になると県総体に進めます。強い県ほど予選を突破するのも大変です。チームメイトの名前・能力はランダムです。</p>' +
     '<button class="b" onclick="startNew()">入部する</button> <button class="b sec" onclick="go(\'title\')">戻る</button></div></div>';
 }
 function startNew() {
@@ -370,8 +370,10 @@ function roundsHtml(rounds, dist) {
 function raceMeet(r) {
   var e = r.e, m = MEET[e.key], b = me();
   if (r.stage === "pre") {
-    var h = '<div class="card"><h3>' + esc(m.name) + "</h3><p>出場する種目を選んでください（各校1種目3人まで。残りの枠は監督が決めます）。" + (m.heats ? "800m・1500mは予選 → 決勝で、ラウンドごとにレース指示を決められます。" : "") + "</p>";
-    if (m.prefLevel) h += '<p class="small">対戦相手は ' + esc(prefName(G.prefId)) + " の実際のレベルに合わせたタイムです。</p>";
+    var h = '<div class="card"><h3>' + esc(m.name) + "</h3><p>出場する種目を選んでください（各校1種目3人まで。残りの枠は監督が決めます）。" + (m.heats ? "800m・1500mは予選 → 決勝で、ラウンドごとにレース指示を決められます。" : (!m.orig && (m.dists.indexOf("800") >= 0 || m.dists.indexOf("1500") >= 0) ? "800m・1500mは一発決勝で、スタート前にレース指示を決められます。" : "")) + "</p>";
+    if (m.prefLevel) h += '<p class="small">対戦相手は ' + esc(prefName(G.prefId)) + (m.rankStep ? " の県大会より一段浅い、地区大会の想定タイムです。" : " の実際のレベルに合わせたタイムです。") + "</p>";
+    if (m.qualTop && m.next) h += '<p class="small">各種目 ' + m.qualTop + "位以内で " + esc(MEET[m.next].name) + " の出場権を得ます。</p>";
+    if (m.needQual && m === MEET.chu_ken) h += '<p class="small">地区総体で出場権を得た種目のみ出走できます。出場できなくても、7月の県通信陸上は全員が出場できます。</p>';
     if (m.qualTime) {
       h += '<p class="small">全中標準記録（2026年男子）：' + m.dists.map(function (d) { return DIST_LABEL[d] + " " + fmtTime(d, m.qualTime[d]); }).join("　") + "　（この記録以内で全中出場）</p>";
     }
@@ -423,7 +425,7 @@ function raceMeet(r) {
     if (k >= 24 && !x.i) return;
     h2 += '<tr class="' + (x.me ? "me" : x.i ? "ours" : "") + '"><td class="n">' + x.rank + "</td><td>" + esc(x.team) + "</td><td>" + esc(x.who || "") + '</td><td>' + x.s + '</td><td class="small">' + (x.note || "") + "</td></tr>";
   });
-  h2 += '</table><p class="small">上位24人＋自チームを表示（予選敗退者は予選タイム順）</p>';
+  h2 += '</table><p class="small">上位24人＋自チームを表示（予選敗退者は予選タイム順。一発決勝はそのまま）</p>';
   if (ev.rounds.length > 1 || ev.rounds[0] && ev.rounds[0].heat) h2 += roundsHtml(ev.rounds, ev.dist);
   return h2 + '<p><button class="b" onclick="finishRace()">練習にもどる</button></p></div>';
 }

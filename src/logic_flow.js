@@ -8,8 +8,10 @@ function buildSchedule(ed) {
   function M(day, key) { L.push({ day: day, kind: "meet", key: key }); }
   function Rd(day, key) { L.push({ day: day, kind: "road", key: key }); }
   if (ed === "chu") {
-    K(109, "800"); K(116, "1500"); K(125, "3000"); K(144, "1500"); K(165, "800");
-    M(171, "chu_ken");  // 6/20 県総体
+    K(109, "800"); K(116, "1500"); K(125, "3000"); K(144, "1500");
+    M(157, "chu_chiku");  // 6/6 地区総体（各種目6位以内が県総体へ）
+    K(165, "800");
+    M(171, "chu_ken");  // 6/20 県総体（地区総体の出場権が必要。県通信は従来どおり誰でも出られる）
     K(179, "3000");
     M(200, "chu_tsushin");  // 7/19 県通信陸上
     M(231, "chu_zenchu");  // 8/19 全中

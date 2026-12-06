@@ -17,7 +17,8 @@ code += `
     if(e){
       races++;
       if(e.kind==='kiroku'){ var r=runKirokukai(e); }
-      else if(e.kind==='meet'){ var m=MEET[e.key]; var best=null,bv=1e9; m.dists.forEach(function(d){ if(!meetEligible(e,d,G.P))return; var v=trackTime(G.P,d,true,true)/trackBase(d,500,500,500,0); if(v<bv){bv=v;best=d;} }); var r=runMeet(e,best); }
+      else if(e.kind==='meet'){ var m=MEET[e.key]; var best=null,bv=1e9; m.dists.forEach(function(d){ if(!meetEligible(e,d,G.P))return; var v=trackTime(G.P,d,true,true)/trackBase(d,500,500,500,0); if(v<bv){bv=v;best=d;} }); var r=runMeet(e,best);
+        if(G.ed==='chu' && /chu_/.test(e.key)){ var ev=r.events.find(function(x){return x.rows.some(function(y){return y.me;});}); var row=ev&&ev.rows.find(function(y){return y.me;}); var uid=G.buin[G.P][0]; var has=function(k){var q=G.qual[k]||[];return q.some(function(x){return x.uid===uid;});}; console.log('    ',G.ed,m.name,ev?ev.dist:'応援',row?row.rank+'位 '+row.s+(row.note?(' '+row.note):''):'', r.qualMsg||'', 'kenQ',has('meet_chu_ken'),'zenQ',has('meet_chu_zenchu'),'heats',!!(ev&&ev.rounds&&ev.rounds[0]&&ev.rounds[0].heat)); } }
       else if(e.kind==='road'){ runRoad(e); }
       else if(e.kind==='ekiden'){ ekidenSetup(e);  ekidenStart(); while(!EK.done) ekidenStep(); console.log('    ',G.ed,EK.spec.name,'pos',EK.finalPos, 'me sec', playerSection()+1, ekidenire(EK.cum[EK.ourSlot])); }
       afterRace(); continue;
