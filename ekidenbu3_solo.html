@@ -1756,7 +1756,7 @@ function raceKiroku(r) {
   var e = r.e, b = me();
   if (r.stage === "pre") {
     return '<div class="card"><h3>記録会　' + DIST_LABEL[e.dist] + "</h3>" + playerCard(G.P) +
-      '<p>予想タイム：' + fmtTime(e.dist, trackTime(G.P, e.dist, false, true)) + "　自己ベスト：" + pbStr(b, e.dist) + "</p><p>" + shijiSel() + "</p>" +
+      "<p>自己ベスト：" + pbStr(b, e.dist) + "</p><p>" + shijiSel() + "</p>" +
       (b[18] > 119 ? '<p class="ev">ケガ中です。無理をするとケガが悪化することがあります。</p>' : "") +
       '<button class="b" onclick="G.entries[\'ent' + e.id + '\']=true;UI.race.res=runKirokukai(UI.race.e);UI.race.stage=\'res\';render()">出場する</button>' +
       '<button class="b sec" onclick="G.entries[\'ent' + e.id + '\']=false;UI.race.res=runKirokukai(UI.race.e);UI.race.stage=\'res\';render()">見学（欠場）</button></div>';
@@ -1788,9 +1788,9 @@ function meetShijiSel() {
   return 'レース指示 <select onchange="meetSetShiji(this.value)">' + [0, 1, 2, 3].map(function (k) { return '<option value="' + k + '"' + (me()[31] == k ? " selected" : "") + ">" + sijimoji[k] + "</option>"; }).join("") + "</select>";
 }
 function heatTable(hd, dist, showSeed) {
-  var h = "<table><tr><th>" + (showSeed ? "" : "着") + "</th><th>チーム</th><th>選手</th><th>" + (showSeed ? "予想" : "記録") + "</th>" + (showSeed ? "" : "<th></th>") + "</tr>";
+  var h = "<table><tr><th>" + (showSeed ? "" : "着") + "</th><th>チーム</th><th>選手</th>" + (showSeed ? "" : "<th>記録</th>") + (showSeed ? "" : "<th></th>") + "</tr>";
   hd.forEach(function (x, k) {
-    h += '<tr class="' + (x.me ? "me" : x.i ? "ours" : "") + '"><td class="n">' + (showSeed ? "" : x.rank) + "</td><td>" + esc(x.team) + "</td><td>" + esc(x.who || "") + "</td><td>" + x.s + "</td>" +
+    h += '<tr class="' + (x.me ? "me" : x.i ? "ours" : "") + '"><td class="n">' + (showSeed ? "" : x.rank) + "</td><td>" + esc(x.team) + "</td><td>" + esc(x.who || "") + "</td>" + (showSeed ? "" : "<td>" + x.s + "</td>") +
       (showSeed ? "" : "<td>" + (x.adv === "auto" ? '<span class="ev">Q</span>' : x.adv === "q" ? '<span class="ev">q</span>' : "") + "</td>") + "</tr>";
   });
   return h + "</table>";
@@ -1818,7 +1818,7 @@ function raceMeet(r) {
     m.dists.forEach(function (d) {
       var ok = meetEligible(e, d, G.P) && b[18] < 180;
       if (ok) any = true;
-      h += "<p>" + DIST_LABEL[d] + "　予想 " + fmtTime(d, trackTime(G.P, d, true, true)) + "　自己ベスト " + pbStr(b, d) + " " + (ok ? '<button class="b" onclick="meetEnter(\'' + d + '\')">この種目に出る</button>' : '<span class="small">（' + (m.needQual ? "出場権なし" : "出場不可") + "）</span>") + "</p>";
+      h += "<p>" + DIST_LABEL[d] + "　自己ベスト " + pbStr(b, d) + " " + (ok ? '<button class="b" onclick="meetEnter(\'' + d + '\')">この種目に出る</button>' : '<span class="small">（' + (m.needQual ? "出場権なし" : "出場不可") + "）</span>") + "</p>";
     });
     if (!any) h += '<p class="small">今回は出場できません。応援にまわります。</p>';
     return h + '<button class="b sec" onclick="meetSkip()">出場しない（応援）</button></div>';
@@ -1831,7 +1831,7 @@ function raceMeet(r) {
     var h3 = '<div class="card"><h3>' + esc(m.name) + "　" + DIST_LABEL[D.dist] + (D.cfg ? "　" + rn : "") + "</h3>" + playerCard(G.P);
     if (heat) h3 += '<p class="small">予選 ' + hs.length + "組（各組" + D.cfg.auto + "着＋タイム上位で計" + D.cfg.total + "人が決勝へ）。あなたは 第" + hn + "組。</p>";
     else if (D.cfg) h3 += '<p class="small">決勝（' + D.alive.length + "人）。</p>";
-    h3 += "<p>予想タイム：" + fmtTime(D.dist, trackTime(G.P, D.dist, true, true)) + "　自己ベスト：" + pbStr(b, D.dist) + "</p>";
+    h3 += "<p>自己ベスト：" + pbStr(b, D.dist) + "</p>";
     h3 += (heat || D.cfg ? '<p class="small">' + (heat ? "第" + hn + "組" : "決勝") + " の出走者</p>" : '<p class="small">出走者</p>');
     h3 += heatTable(mine.slice().sort(function (a, c) { return (a.seed || a.base || 0) - (c.seed || c.base || 0); }).map(function (en) { return { team: en.team, who: en.who, me: en.me, i: en.i, s: fmtTime(D.dist, en.seed || en.base || trackTime(G.P, D.dist, true, true)) }; }), D.dist, true);
     h3 += "<p>" + meetShijiSel() + (D.cfg ? '<span class="small">　（' + rn + "の指示。ラウンドごとに変えられます）</span>" : "") + "</p>";
@@ -1887,10 +1887,10 @@ function raceEkiden(r) {
   var sp = EK.spec, h = "";
   if (r.stage === "order") {
     var ps = playerSection();
-    h += '<div class="card"><h3>' + esc(sp.name) + "　オーダー（監督決定）</h3><table><tr><th>区間</th><th>距離</th><th>走者</th><th>学年</th><th>予想</th></tr>";
+    h += '<div class="card"><h3>' + esc(sp.name) + "　オーダー（監督決定）</h3><table><tr><th>区間</th><th>距離</th><th>走者</th><th>学年</th></tr>";
     sp.secs.forEach(function (sec, k) {
       var i = EK.order[k], b = G.buin[i];
-      h += '<tr class="' + (i === G.P ? "me" : "") + '"><td>' + (k + 1) + "区</td><td>" + sec[7] + "km" + (sec[4] > 1 ? " 上り" : "") + (sec[5] > 1 ? " 下り" : "") + "</td><td>" + esc(nameOf(i)) + (b[18] > 119 ? '<span class="ev">(ケガ)</span>' : "") + "</td><td>" + ED[G.ed].gradeLabel(b[7]) + "</td><td>" + ekidenire(ekidenSecTime(i, sec, true)) + "</td></tr>";
+      h += '<tr class="' + (i === G.P ? "me" : "") + '"><td>' + (k + 1) + "区</td><td>" + sec[7] + "km" + (sec[4] > 1 ? " 上り" : "") + (sec[5] > 1 ? " 下り" : "") + "</td><td>" + esc(nameOf(i)) + (b[18] > 119 ? '<span class="ev">(ケガ)</span>' : "") + "</td><td>" + ED[G.ed].gradeLabel(b[7]) + "</td></tr>";
     });
     h += "</table>";
     if (ps >= 0) {
