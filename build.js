@@ -12,4 +12,5 @@ const html=`<!DOCTYPE html>
 ${js.replace(/<\/script/g,'<\\/script')}
 </script></body></html>`;
 fs.writeFileSync(__dirname+'/ekidenbu3_solo.html',html);
+fs.writeFileSync(__dirname+'/index.html',html);
 console.log('written', html.length);
