@@ -1,0 +1,199 @@
+// =====================================================================
+//  ゲーム進行（編・日程・大会）
+// =====================================================================
+var ED = {
+  chu: { name: "中学生編", short: "中学", years: 3, teammates: 10, ref: 1.10, gf: [1.25, 1.17, 1.10], gradeLabel: function (g) { return "中" + g; } },
+  kou: { name: "高校生編", short: "高校", years: 3, teammates: 10, ref: 1.025, gf: [1.06, 1.035, 1.015], gradeLabel: function (g) { return "高" + g; } },
+  dai: { name: "大学編", short: "大学", years: 4, teammates: 23, ref: 1.0, gf: [1, 1, 1, 1], gradeLabel: function (g) { return g + "年"; } },
+  sha: { name: "社会人編", short: "社会人", years: 8, teammates: 23, ref: 1.0, gf: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], gradeLabel: function (g) { return g + "年目"; } }
+};
+var ED_ORDER = ["chu", "kou", "dai", "sha"];
+var DIST_LABEL = { "800": "800m", "1500": "1500m", "3000": "3000m", "5000": "5000m", "10000": "10000m", "half": "ハーフ" };
+var PB_IDX = { "1500": [33, 37], "5000": [34, 38], "10000": [35, 39], "half": [36, 40], "800": [61, 62], "3000": [63, 64] };
+var IMAAKYO = { "800": 0.8, "1500": 1.5, "3000": 3, "5000": 5, "10000": 10, "half": 21.1 };
+var SEIKAKU = ["ふつう", "せっかち", "マイペース", "気分屋", "勝負師"]; // 原作は数値のみ表示（名称は推測で付与）
+
+function gradeFactor(i) { var b = G.buin[i]; var e = ED[G.ed]; var g = Math.max(1, Math.min(e.gf.length, b[7])); return e.gf[g - 1]; }
+function nameOf(i) { var b = G.buin[i]; return b[1] + " " + b[2]; }
+
+// ---------------- 記録会・トラック種目のタイム（原作 frame100 の式 + 800m/3000m を同形式で追加） --------
+function trackBase(dist, sp, st, se, rawSp) {
+  var v;
+  switch (dist) {
+    case "800": v = Math.floor(10450 + (500 - se) * 0.3 + (500 - st) * 0.6 + (500 - sp) * 3.0); if (rawSp > 300) v += Math.floor(rawSp - 300) * 1; return v;
+    case "1500": v = Math.floor(21250 + (500 - se) * 1 + (500 - st) * 1.5 + (500 - sp) * 5); if (rawSp > 300) v += Math.floor(rawSp - 300) * 2; return v;
+    case "3000": return Math.floor(46800 + (500 - se) * 3.6 + (500 - st) * 4.2 + (500 - sp) * 8.4);
+    case "5000": return Math.floor(78000 + (500 - se) * 6 + (500 - st) * 7 + (500 - sp) * 14);
+    case "10000": return Math.floor(162000 + (500 - se) * 20 + (500 - st) * 20 + (500 - sp) * 20);
+    case "half": return Math.floor(3580 + (500 - se) * 0.5 + (500 - st) * 0.45 + (500 - sp) * 0.3);
+  }
+}
+// withCond: 記録会は疲労のみ、インカレ等は 調子[22]・ケガ[23] も引く（原作どおり）
+function karihiroOf(b, withCond) {
+  var k = b[21] > 20 ? (b[21] - 20) * 2 : 0;
+  if (withCond) k = k + b[22] + b[23];
+  return k;
+}
+function trackTime(i, dist, withCond, predictOnly) {
+  var b = G.buin[i], kh = karihiroOf(b, withCond);
+  var berus2 = trackBase(dist, b[11] - kh, b[12] - kh, b[13] - kh, b[11]);
+  berus2 = Math.floor(berus2 * gradeFactor(i));
+  if (predictOnly) return berus2;
+  return sijiire(i, berus2, IMAAKYO[dist]);
+}
+function fmtTime(dist, t) { return dist === "half" ? roadire(t) : trackire(t); }
+
+// 原作の表示関数
+function trackire(k) {
+  var m = Math.floor(k / 6000), s = Math.floor((k - m * 6000) / 100), c = k - m * 6000 - s * 100;
+  return m + "'" + (s < 10 ? "0" : "") + s + "''" + (c < 10 ? "0" : "") + c;
+}
+function roadire(k) {
+  var h = Math.floor(k / 3600), m = Math.floor((k - h * 3600) / 60), s = k - h * 3600 - m * 60;
+  return h + "." + (m < 10 ? "0" : "") + m + "." + (s < 10 ? "0" : "") + s;
+}
+function ekidenire(k) {
+  var h = Math.floor(k / 3600), m = Math.floor((k - h * 3600) / 60), s = k - h * 3600 - m * 60;
+  if (h > 0) return h + "時間" + (m < 10 ? "0" : "") + m + "分" + (s < 10 ? "0" : "") + s + "秒";
+  return m + "分" + (s < 10 ? "0" : "") + s + "秒";
+}
+function hidukeire(d) {
+  var st = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365], mo = 1;
+  while (mo < 12 && d > st[mo]) mo++;
+  return mo + "月" + (d - st[mo - 1]) + "日";
+}
+function yearStr(y) { return (y < 10 ? "0" : "") + y + "年"; }
+function hyokaOf(v) { var x = 7 - Math.floor((v - 231) / 60); if (x < 1) x = 1; if (x > 37) x = 37; return hyoka[x]; }
+
+// ---------------- 駅伝コース（原作 kukajo 形式: [基準秒, スピ係数, スタ係数, 精神係数, 上り, 下り, 相手強さ列, km, 貢献基準]） --
+function mkSec(km, up, down, type) {
+  var base = Math.round((157 + 0.6 * km) * km);
+  var r2 = function (x) { return Math.round(x * 100) / 100; };
+  return [base, r2(0.12 + 0.011 * km), r2(0.02 * km), r2(0.021 * km - 0.01), up, down, type, km, Math.round(base * 1.11)];
+}
+var EKIDEN = {
+  chu_ken: { name: "県中学駅伝", lvl: 0.06, spread: 0.14, slot: 8, target: 3, qualTop: 1, next: "chu_zen", secs: [mkSec(3, 0, 0, 3), mkSec(3, 1, 0, 7), mkSec(3, 0, 1, 11), mkSec(3, 0, 0, 6), mkSec(3, 1, 1, 12), mkSec(3, 0, 0, 8)] },
+  chu_zen: { name: "全国中学駅伝", lvl: 0.0, spread: 0.04, slot: 12, target: 8, needQual: true, secs: [mkSec(3, 1, 0, 3), mkSec(3, 1, 1, 7), mkSec(3, 1, 1, 11), mkSec(3, 1, 1, 6), mkSec(3, 1, 1, 12), mkSec(3, 1, 1, 8)] },
+  kou_ken: { name: "県高校駅伝", lvl: 0.04, spread: 0.12, slot: 8, target: 3, qualTop: 1, next: "kou_zen", secs: [mkSec(10, 1, 0, 1), mkSec(3, 0, 0, 5), mkSec(8.1075, 1, 1, 6), mkSec(8.0875, 1, 0, 8), mkSec(3, 0, 1, 12), mkSec(5, 0, 1, 2), mkSec(5, 0, 0, 14)] },
+  kou_zen: { name: "全国高校駅伝", lvl: 0.0, spread: 0.04, slot: 12, target: 8, needQual: true, secs: [mkSec(10, 2, 0, 1), mkSec(3, 0, 0, 5), mkSec(8.1075, 1, 2, 6), mkSec(8.0875, 2, 1, 8), mkSec(3, 0, 1, 12), mkSec(5, 0, 2, 2), mkSec(5, 0, 1, 14)] },
+  sha_east: { name: "東日本実業団駅伝", lvl: 0.02, spread: 0.06, slot: 8, target: 8, qualTop: 12, next: "sha_ny", secs: [mkSec(12.2, 1, 0, 1), mkSec(13.6, 0, 1, 4), mkSec(15.6, 2, 1, 6), mkSec(7.6, 0, 0, 5), mkSec(15.8, 1, 2, 9), mkSec(8.4, 0, 0, 12), mkSec(13.0, 1, 1, 14)] },
+  sha_ny: { name: "ニューイヤー駅伝", lvl: 0.0, spread: 0.02, slot: 12, target: 8, needQual: true, secs: [mkSec(12.3, 1, 0, 1), mkSec(21.9, 3, 2, 10), mkSec(15.3, 1, 1, 6), mkSec(7.6, 0, 0, 5), mkSec(15.9, 5, 2, 9), mkSec(11.4, 1, 3, 12), mkSec(15.6, 1, 1, 14)] }
+};
+// 大学編の駅伝は原作 kukamo 1〜16 をそのまま使用
+function ekidenSpec(key) {
+  if (typeof key === "number") {
+    var secs = [];
+    for (var s = 1; s <= ekikuka[key]; s++) secs.push(ORIG.kukajo[(key - 1) * 10 + s]);
+    return { name: ekinama[key] + "駅伝", lvl: 0, kukamo: key, secs: secs, orig: true };
+  }
+  return EKIDEN[key];
+}
+
+// ---------------- 個人戦（原作インカレ式 / クロカン・ハーフ式） ----------------
+var MEET = {
+  chu_ken: { name: "県中学総体", dists: ["800", "1500", "3000"], lvl: 0.07, qualTop: 8, next: "chu_zenchu" },
+  chu_zenchu: { name: "全日本中学校選手権（全中）", dists: ["800", "1500", "3000"], lvl: 0.0, needQual: true },
+  kou_ken: { name: "県高校総体", dists: ["800", "1500", "5000"], lvl: 0.05, qualTop: 6, next: "kou_chiku" },
+  kou_chiku: { name: "地区高校総体", dists: ["800", "1500", "5000"], lvl: 0.025, qualTop: 6, next: "kou_ih", needQual: true },
+  kou_ih: { name: "インターハイ", dists: ["800", "1500", "5000"], lvl: 0.0, needQual: true },
+  dai_inkare: { name: "インカレ　１部", dists: ["1500", "5000", "10000", "half"], lvl: 0.0, orig: true },
+  sha_nihon: { name: "日本選手権", dists: ["800", "1500", "5000", "10000"], lvl: -0.01 },
+  sha_jitsu: { name: "全日本実業団選手権", dists: ["1500", "5000", "10000"], lvl: 0.01 }
+};
+var ROAD = {
+  chu_xc: { name: "中学クロカン", type: "xc", km: 3, lvl: 0.05 },
+  kou_xc: { name: "高校クロカン", type: "xc", km: 8, lvl: 0.03 },
+  dai_xc: { name: "クロカン", type: "xc", km: 8, lvl: 0, pts: true },
+  dai_half: { name: "ハーフ", type: "half", km: 21.0975, lvl: 0, pts: true },
+  sha_half: { name: "全日本実業団ハーフ", type: "half", km: 21.0975, lvl: -0.005 }
+};
+// インカレ式の相手選手タイム（原作 frame140 の式。800m/3000m は同形式で追加）
+function rivalMeetTime(dist, i) {
+  var a = Math.floor((i - 1) / 3), c = (i - 1) % 3, r = R() < 0.2;
+  switch (dist) {
+    case "800": return r ? 10400 + a * 25 + c * 300 + Math.floor(R() * 1000) : 10800 + a * 10 + c * 220 + Math.floor(R() * 400);
+    case "1500": return r ? 21200 + a * 50 + c * 600 + Math.floor(R() * 2000) : 22000 + a * 20 + c * 450 + Math.floor(R() * 800);
+    case "3000": return r ? 46200 + a * 120 + c * 1620 + Math.floor(R() * 4200) : 48000 + a * 60 + c * 900 + Math.floor(R() * 1200);
+    case "5000": return r ? 77000 + a * 200 + c * 2700 + Math.floor(R() * 7000) : 80000 + a * 100 + c * 1500 + Math.floor(R() * 2000);
+    case "10000": return r ? 161000 + a * 200 + c * 4800 + Math.floor(R() * 10500) : 165000 + a * 200 + c * 1800 + Math.floor(R() * 5000);
+    case "half": return r ? 3570 + a * 5 + c * 150 + Math.floor(R() * 200) : 3690 + a * 3 + c * 90 + Math.floor(R() * 120);
+  }
+}
+
+// ---------------- 名前・部員生成（原作 frame31/73 の生成式を編ごとに能力帯だけ変更） ----------------
+var uidSeq = 1;
+function randomSei() { return ORIG.kouhoname[Math.floor(R() * 400) + 1]; }
+function randomMei() { return ORIG.irename[Math.floor(R() * 200) + 1]; }
+function newMemberArray() { var b = []; for (var p = 0; p <= 104; p++) b[p] = 0; return b; }
+function genStat(ed, grade) {
+  switch (ed) {
+    case "chu": return grade == 1 ? Math.floor(R() * 40) : grade == 2 ? 40 + Math.floor(R() * 60) : 80 + Math.floor(R() * 80);
+    case "kou": return 90 + 50 * (grade - 1) + Math.floor(R() * 110);
+    case "dai": return 130 + 35 * (grade - 1) + Math.floor(R() * 150);
+    case "sha": return 170 + 5 * Math.min(grade, 6) + Math.floor(R() * 150);
+  }
+}
+function genCap(ed, s) {
+  switch (ed) {
+    case "chu": return s + 120 + Math.floor(R() * 150);
+    case "kou": return s + 80 + Math.floor(R() * 120);
+    case "dai": return s + 30 + Math.floor(R() * 100);
+    default: return s + Math.floor(R() * 100);
+  }
+}
+function makeMember(ed, grade) {
+  var b = newMemberArray();
+  b[0] = uidSeq++;
+  b[1] = randomSei(); b[2] = randomMei();
+  b[3] = Math.floor(R() * 365) + 1;
+  b[4] = Math.floor(R() * 10) + Math.floor(R() * 10) + Math.floor(R() * 10) + 157;
+  b[5] = Math.floor((R() * 3 + 18) * b[4] * b[4] / 10000);
+  b[6] = Math.floor(R() * 47) + 1;
+  b[7] = grade;
+  for (var k = 11; k <= 13; k++) { b[k] = genStat(ed, grade); b[k + 3] = genCap(ed, b[k]); }
+  initCommon(b);
+  return b;
+}
+function initCommon(b) {
+  b[18] = Math.floor(R() * 100) + 20; b[19] = 0; b[20] = 1; b[21] = 0;
+  b[22] = Math.floor(R() * 50) - 15; b[23] = 0; b[24] = Math.floor(R() * 5);
+  b[26] = Math.floor(R() * 4);
+  switch (b[26]) {
+    case 0: b[25] = Math.floor(R() * 4) + 1; break;
+    case 1: b[25] = Math.floor(R() * 4); break;
+    case 2: b[25] = Math.floor(R() * 3); break;
+    case 3: b[25] = Math.floor(R() * 2); break;
+  }
+  b[25] += 0.5; b[26] += 0.5;
+  b[28] = 1; b[29] = 1; b[30] = 1; b[31] = 0; b[32] = 0;
+  b[33] = 599999; b[34] = 599999; b[35] = 599999; b[36] = 35999; b[61] = 599999; b[63] = 599999;
+  for (var p = 41; p < 45; p++) b[p] = 21;
+  b[51] = b[52] = b[53] = b[54] = 0; b[57] = 0; b[58] = 0;
+}
+function makePlayer(sei, mei) {
+  var b = newMemberArray();
+  b[0] = uidSeq++; b[1] = sei; b[2] = mei;
+  b[3] = Math.floor(R() * 365) + 1;
+  b[4] = 150 + Math.floor(R() * 10); b[5] = Math.floor((R() * 3 + 17) * b[4] * b[4] / 10000);
+  b[6] = Math.floor(R() * 47) + 1; b[7] = 1;
+  for (var k = 11; k <= 13; k++) { b[k] = 20 + Math.floor(R() * 30); b[k + 3] = 340 + Math.floor(R() * 80); }
+  initCommon(b);
+  b[18] = 20 + Math.floor(R() * 40); b[22] = Math.floor(R() * 30) - 15;
+  return b;
+}
+
+// ---------------- 対戦チーム名 ----------------
+var TEAMNAMES = {
+  chu: ["桜ヶ丘中", "東山中", "西原中", "北野中", "南台中", "緑ヶ丘中", "若葉中", "青葉中", "旭中", "朝日中", "松風中", "白樺中", "富士見中", "大和中", "明星中", "光陽中", "清水中", "港南中", "浜田中", "山手中", "城北中", "中央中", "高台中", "泉中", "川辺中", "春日中", "稲葉中", "千歳中", "宮前中", "平岡中"],
+  kou: ["仙偽育英", "佐虚久長聖", "西偽脇工", "世虚羅", "洛偽南", "倉虚敷", "須偽磨学園", "九虚州学院", "大偽牟田", "学虚法石川", "埼偽玉栄", "八千代松陽", "鳥取城南", "青森山緑", "札幌山の上", "宮崎日太", "鹿児島実虚", "浜松日偽体", "八虚頭", "小虚林", "豊川虚", "智偽辯カレッジ", "九州学虚院", "東農大三", "市立船偽橋", "那須拓虚陽", "出偽水中央", "伊賀白偽鳳", "美濃加虚茂", "高偽知農"],
+  sha: ["旭化製", "トヨダ自動車", "富士痛", "ホンタ", "コニカミノルダ", "日清食晶", "住友伝工", "三菱重功", "ヤグルト", "黒崎播麿", "安川伝機", "GNO", "サンベルグス", "SUBARO", "JR亜日本", "カネボー", "中国伝力", "トヨダ紡職", "SGホールディンクス", "日立物留", "愛三工業虚", "九伝工", "ロジスティード虚", "大塚製約", "マツタ", "西鉄虚", "NTT西虚", "ひらまつ病院虚", "埼玉医科大虚", "中電工虚"]
+};
+function genTeamPool(ed) {
+  var names = TEAMNAMES[ed].filter(function (n) { return n !== G.teamName; }), pool = [];
+  for (var t = 0; t < names.length; t++) {
+    var d = [names[t]];
+    for (var c = 1; c <= 15; c++) { d.push(2 + Math.floor(R() * 5)); d.push(1 + Math.floor(R() * 4)); } // 原作 daikijo と同じ値域
+    pool.push({ d: d, form: Math.floor(R() * 7) });
+  }
+  return pool;
+}

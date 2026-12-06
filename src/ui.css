@@ -1,0 +1,41 @@
+*{box-sizing:border-box}
+body{margin:0;background:#1d2a22;font-family:"Hiragino Kaku Gothic ProN","Meiryo","Noto Sans JP",sans-serif;color:#222;font-size:14px}
+#app{max-width:980px;margin:0 auto;background:#f4f1e6;min-height:100vh;padding:0 0 40px}
+header{background:#2e5b3c;color:#fff;padding:8px 12px;display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center}
+header .ttl{font-weight:bold;font-size:16px}
+header .sub{opacity:.9}
+nav{display:flex;flex-wrap:wrap;background:#3f7350}
+nav button{background:none;border:none;color:#fff;padding:8px 12px;font-size:14px;cursor:pointer}
+nav button.on{background:#f4f1e6;color:#2e5b3c;font-weight:bold}
+.wrap{padding:10px 12px}
+.card{background:#fff;border:1px solid #cfc8b0;border-radius:6px;padding:10px;margin-bottom:10px}
+.card h3{margin:0 0 8px;font-size:15px;color:#2e5b3c;border-left:5px solid #2e5b3c;padding-left:6px}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+.col{flex:1 1 300px}
+button.b{background:#2e5b3c;color:#fff;border:none;border-radius:4px;padding:7px 12px;margin:2px;cursor:pointer;font-size:14px}
+button.b:hover{background:#3d7a50}
+button.b.sec{background:#8a7f5a}
+button.b.warn{background:#a8432f}
+button.b.sel{outline:3px solid #f0b400}
+button.b:disabled{background:#aaa;cursor:default}
+button.m{width:74px;padding:7px 0}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{border-bottom:1px solid #ddd5bc;padding:3px 5px;text-align:left;white-space:nowrap}
+th{background:#e7e0c8;font-weight:normal}
+tr.me td{background:#fff3b8;font-weight:bold}
+tr.ours td{background:#e6f2e2}
+td.n,th.n{text-align:right}
+.bar{display:inline-block;width:120px;height:10px;background:#e5e0d0;border-radius:3px;vertical-align:middle;position:relative;overflow:hidden}
+.bar i{position:absolute;left:0;top:0;bottom:0;background:#3d7a50}
+.bar i.cap{background:#c9dcc4}
+.big{font-size:20px;font-weight:bold}
+.gr{display:inline-block;min-width:22px;text-align:center;font-weight:bold;border-radius:3px;padding:0 3px;color:#fff;background:#666}
+.g-S{background:#c0392b}.g-A{background:#e67e22}.g-B{background:#d4a017}.g-C{background:#27ae60}.g-D{background:#2980b9}.g-E{background:#7f8c8d}.g-F{background:#95a5a6}.g-G{background:#bdc3c7;color:#333}
+.log{font-size:13px;color:#444;max-height:160px;overflow:auto;background:#faf8f0;border:1px solid #e0d9c0;padding:5px}
+.msg{background:#fff7d6;border:1px solid #e2c766;padding:8px;border-radius:5px;margin-bottom:10px}
+.ev{color:#a8432f;font-weight:bold}
+select,input[type=text]{font-size:14px;padding:3px}
+.small{font-size:12px;color:#666}
+.tabs2 button{margin:2px}
+.scroll{overflow-x:auto}
+.center{text-align:center}
