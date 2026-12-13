@@ -171,7 +171,7 @@ must(mm['4,1,1'] > 1.03 && mm['4,1,-1'] < 0.97, '勝負師の早熟は強豪で�
 must(mm['2,3,-1'] > 1.05 && mm['2,3,1'] < 0.95, 'マイペースの晩成は弱小で伸び、強豪で伸びにくい');
 must(Math.abs(mm['0,2,1'] - 1) < 0.001 && Math.abs(mm['0,2,-1'] - 1) < 0.001, 'ふつう/普通は変わらない');
 // 実際に練習の伸びが変わる（同じ練習365日）
-function gain(mult) { var tot = 0; for (var r = 0; r < 60; r++) { newGame('a', 'b', 'x', 13); G.growMult = mult; var b = G.buin[G.P], s0 = b[11] + b[12] + b[13]; for (var d = 0; d < 300; d++) { var e = todaysEvent(); if (e) { G.entries['done' + e.id] = true; afterRace(); continue; } trainDay(trainPolicy()); } tot += (b[11] + b[12] + b[13]) - s0; } return tot / 60; }
+function gain(mult) { var tot = 0; for (var r = 0; r < 60; r++) { newGame('a', 'b', 'x', 13); G.growMult = mult; var b = G.buin[G.P]; b[74] = 0; var s0 = b[11] + b[12] + b[13]; for (var d = 0; d < 300; d++) { var e = todaysEvent(); if (e) { G.entries['done' + e.id] = true; afterRace(); continue; } trainDay(trainPolicy()); } tot += (b[11] + b[12] + b[13]) - s0; } return tot / 60; }
 var g1 = gain(1.0), gHi = gain(1.1), gLo = gain(0.9);
 must(gHi > g1 && g1 > gLo, '補正が練習の伸びに効く ' + gLo.toFixed(0) + '<' + g1.toFixed(0) + '<' + gHi.toFixed(0));
 log.push('練習の伸び(300日の能力合計): 補正0.9→' + gLo.toFixed(0) + ' / 1.0→' + g1.toFixed(0) + ' / 1.1→' + gHi.toFixed(0));
@@ -218,5 +218,5 @@ const mig = run(SRC, POLICY + `G = JSON.parse(__arg); var before = G.sched.filte
   var g=0; while(g++<400){ var e=todaysEvent(); if(e){ playRace(e); afterRace(); continue;} trainDay(trainPolicy()); }
   return { before: before, bad: bad, pastDone: pastDone, day: G.day, ver: G.ver };`, oldSave);
 console.log('旧セーブ移行:', JSON.stringify(mig));
-if (!(mig.bad === 0 && mig.ver === 4 && mig.before > 0 && mig.pastDone > 0)) fail('旧セーブ移行 ' + JSON.stringify(mig));
+if (!(mig.bad === 0 && mig.ver === 5 && mig.before > 0 && mig.pastDone > 0)) fail('旧セーブ移行 ' + JSON.stringify(mig));
 console.log(process.exitCode ? 'round10_test NG' : 'round10_test OK');

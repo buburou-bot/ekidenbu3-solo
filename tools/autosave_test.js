@@ -46,7 +46,7 @@ const raw0 = w.localStorage.getItem(w.SAVE_KEY + 'auto');
 must(!!raw0, 'autosave after startNew');
 let d0;
 try { d0 = JSON.parse(raw0); } catch (e) { fail('autosave json ' + e); }
-must(d0.ver === 4, 'save ver 4');
+must(d0.ver === 5, 'save ver 5');
 must(d0.G.day === day0, 'saved day');
 must(d0.G.buin[d0.G.P][1] === '自動', 'saved name');
 
@@ -78,7 +78,7 @@ w.UI.race = null;
 w.autosave();
 const rawG = JSON.parse(w.localStorage.getItem(w.SAVE_KEY + 'auto'));
 must(rawG.G.pendingEdition === 'kou', 'autosave keeps pendingEdition');
-must(rawG.ver === 4, 'new autosave has ver');
+must(rawG.ver === 5, 'new autosave has ver');
 
 // 引退後も保存
 w.G.pendingEdition = null;

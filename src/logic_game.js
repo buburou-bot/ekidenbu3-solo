@@ -312,17 +312,106 @@ function initGrow(b, ed, grade, migrate) {
   var h0 = (migrate && b[4] >= 145 && b[4] <= 162 && (!G || G.ed === "chu" && b[7] === 1)) ? b[4] : rollStartH(typ, adult);
   var yOff = (ed === "kou" ? 3 : ed === "dai" ? 6 : ed === "sha" ? 10 : 0) + Math.max(0, (grade || 1) - 1);
   b[65] = typ; b[66] = adult; b[67] = h0;
+  if (!migrate) b[74] = rollCurve(typ);
   b[68] = (grade <= 1 && ed === "chu") ? statSum(b) : Math.max(40, statSum(b) - 35 * yOff);
   b[69] = 18.2 + R() * 2.0;
   b[73] = (G && G.year != null) ? G.year - yOff : 1 - yOff; // 0や負もあり（中2・中3で入部したチームメイト）
+  if (migrate) migrateCurve(b);
   applyBody(b);
+}
+// =====================================================================
+//  成長曲線（Round 12）
+//   原作の練習式は変えず、練習の伸び（itigun/nigun と上限の伸び rezohantei）に「その時期の倍率」をかける。
+//   倍率は選手ごとに、成長タイプ(b[65])から作成時に抽選した曲線 b[74] で決まる。
+//     m(t) = k × (f0 + A × exp(-((t-c)/w)²/2)) × 〔停止点 s のあと 残存率 r まで下がる〕     t = 中1の4/1からの経過年（gfAt と同じ時間軸）
+//   c=伸びる時期の中心 w=その幅 A=山の高さ f0=ふだんの倍率 s=頭打ちの時期 r=頭打ち後の伸びの残り（0〜1）
+//   td/dr=この時期から衰える・衰えの速さ（能力値/年）。k は「中1〜社会人8年目の倍率の合計」がタイプ別の目標値になるよう正規化する。
+//   伸びは「累積の倍率」でほぼ決まる（原作の式は目標値との差に比例して伸びが鈍る）ので、タイプが違っても最終的な到達点は近く、時期だけが変わる。
+//   表示は従来どおりA〜Gの評価のみ（数値は出さない）。曲線のない部員（大学・社会人のチームメイト）は倍率1のまま。
+// =====================================================================
+var GROW_T_END = 18; // 中1〜社会人8年目の終わり
+var GROW_KAP = { 1: 1.0, 2: 1.0, 3: 1.04 }; // 倍率の合計の目標（÷18）。早熟は早く伸びきる分、わずかに低く、晩成は遅い分わずかに高く（タイプ間の到達点をそろえる調整）
+function rnorm() { return (R() + R() + R() - 1.5) * 2; } // 平均0・標準偏差およそ1
+function clampN(x, lo, hi) { return Math.max(lo, Math.min(hi, x)); }
+function curveRaw(c, t) {
+  var z = (t - c.c) / c.w, m = c.f0 + c.A * Math.exp(-0.5 * z * z);
+  if (c.s < 90) { var x = clampN((t - c.s) / 0.8, 0, 1); m *= 1 - (1 - c.r) * x * x * (3 - 2 * x); }
+  return m;
+}
+function curveAt(c, t) { return Math.min(5, c.k * curveRaw(c, t)); }
+function curveNormalize(c, kap, t0) {
+  var I = 0, from = t0 || 0; c.k = 1;
+  for (var t = from; t < GROW_T_END; t += 0.05) I += curveRaw(c, t) * 0.05;
+  c.k = clampN(kap * (GROW_T_END - from) / Math.max(0.2, I), 0.3, 3);
+}
+// typ: 1早熟 2普通 3晩成。pat: 0=そのタイプらしい型  1=例外（早熟なのに伸び続ける／晩成だが控えめにしか花開かない など）
+function rollCurve(typ, t0) {
+  var c = { typ: typ, pat: 0, k: 1, c: 6, w: 1.5, A: 1.5, f0: 0.6, s: 99, r: 1, td: 17 + R() * 0.8, dr: 4 + R() * 4, h: 0 };
+  var u = R(), atyp = R() < 0.10, shape = typ;
+  if (atyp) { c.pat = 1; shape = typ === 1 ? 2 : typ === 3 ? 2 : (R() < 0.5 ? 1 : 3); } // 例外：隣のタイプの型
+  if (shape === 1) {
+    if (u < 0.55) { // 高校で一気に伸びて、そのあと止まる
+      c.c = clampN(3.4 + 0.7 * rnorm(), 2.3, 4.9); c.w = 0.7 + R() * 0.6; c.A = 2.0 + R() * 1.4; c.f0 = 0.5 + R() * 0.3;
+      c.s = c.c + c.w * (1.2 + R() * 0.8); c.r = 0.0 + R() * 0.07;
+    } else if (u < 0.9) { // 中3〜高2が中心で、大学の前半まで伸びて頭打ち
+      c.c = clampN(3.8 + 0.7 * rnorm(), 2.6, 5.0); c.w = 1.3 + R() * 0.8; c.A = 1.2 + R() * 0.8; c.f0 = 0.65 + R() * 0.25;
+      c.s = 5.5 + R() * 2.5; c.r = 0.03 + R() * 0.12;
+    } else { // 早熟だが長く伸びる
+      c.c = 4 + R() * 3; c.w = 2 + R(); c.A = 1.0 + R() * 0.6; c.f0 = 0.7 + R() * 0.2; c.s = 12 + R() * 4; c.r = 0.35 + R() * 0.3;
+    }
+    if (typ === 1 && !atyp && R() < 0.55) { c.td = 13 + R() * 3.2; c.dr = 5 + R() * 6; } // 社会人の途中から、すこし落ちる人もいる
+  } else if (shape === 2) {
+    c.c = clampN(7.2 + 1.4 * rnorm(), 5.0, 10.0); c.w = 1.4 + R() * 1.0; c.A = 1.4 + R() * 0.9; c.f0 = 0.55 + R() * 0.25;
+    if (u < 0.25) { c.s = c.c + c.w * (2 + R() * 1.5); c.r = 0.15 + R() * 0.25; } // 一部は大学後半〜社会人で頭打ち
+  } else {
+    if (u < 0.55) { // 大学後半〜社会人で一気に開花
+      c.c = clampN(11.5 + 1.7 * rnorm(), 8.5, 15.5); c.w = 1.0 + R() * 0.9; c.A = 2.8 + R() * 1.4; c.f0 = 0.25 + R() * 0.15;
+    } else if (u < 0.9) { // ゆっくり長く伸びる
+      c.c = clampN(10 + 1.5 * rnorm(), 8.0, 13.5); c.w = 2.0 + R() * 1.2; c.A = 1.6 + R() * 0.8; c.f0 = 0.4 + R() * 0.15;
+    } else { // 開花は控えめ
+      c.c = 9 + R() * 4; c.w = 1.5 + R(); c.A = 0.7 + R() * 0.5; c.f0 = 0.6 + R() * 0.2;
+    }
+  }
+  if (typ === 3 && atyp) { c.A = 0.6 + R() * 0.6; c.f0 = 0.55 + R() * 0.25; } // 晩成だが控えめにしか花開かない
+  if (typ === 2) { c.td = 17 + R() * 0.8; c.dr = 4 + R() * 4; }
+  curveNormalize(c, GROW_KAP[typ], t0 || 0);
+  return c;
+}
+function assignCurve(b, typ, t0) { b[74] = rollCurve(typ || b[65] || 2, t0); return b[74]; }
+function curveGain(b) { // いまの練習の伸びの倍率（曲線のない選手は 1）
+  var c = b && b[74]; if (!c) return 1;
+  return curveAt(c, growYears(b));
+}
+function ageDecline(b) { // 年齢による衰え：曲線の衰え開始（td）を過ぎたら、毎日わずかに能力が落ちる
+  var c = b[74], t = growYears(b); if (!c || t <= c.td) return;
+  var d = c.dr * Math.min(1, (t - c.td) / 1.0) / 365;
+  for (var k = 11; k <= 13; k++) if (b[k] > 0) b[k] -= d;
+}
+// ヒント（数値は出さない）：急成長が始まった／伸び悩み／衰え。選手本人にだけ、1回ずつ
+function growthTick() {
+  if (!G || !G.buin || !G.P) return;
+  var b = G.buin[G.P], c = b[74]; if (!c || G.day % 7 !== 0) return;
+  var t = growYears(b), msg = null, m = curveAt(c, t);
+  if (!(c.h & 1) && c.A * c.k >= 1.6 && t >= c.c - 0.6 * c.w && t < c.c + c.w && m >= 1.5) { c.h |= 1; msg = "最近、練習の手応えが違う。体がぐんぐん強くなっている気がする！（急成長期）"; }
+  else if (!(c.h & 2) && c.s < 90 && c.r < 0.5 && t > c.s + 0.4) { c.h |= 2; msg = "同じ練習をしても、記録がなかなか伸びなくなってきた…（伸び悩み）"; }
+  else if (!(c.h & 4) && t > c.td + 0.4) { c.h |= 4; msg = "疲れが抜けにくくなってきた。年齢による衰えが出てくる時期かもしれない。（衰え）"; }
+  else if (!(c.h & 8) && c.typ === 3 && c.pat === 0 && t >= 1.5 && t < 4 && m < 0.7) { c.h |= 8; msg = "なかなか結果が出ないが、まだ体は成長の途中。焦らず続けよう。（晩成型）"; }
+  if (msg) { G.log.push(msg); G.nyMsg = (G.nyMsg || []).concat([msg]); }
+}
+// 旧セーブ（ver<5）：成長タイプはあるが曲線がない選手に曲線を割り当てる。これまでの成長は変えず、これからの倍率の合計だけ標準並みにそろえる
+function migrateCurve(b) {
+  var typ = b[65] || 2, c = rollCurve(typ), t0 = growYears(b);
+  if (c.s < t0) c.r = Math.max(c.r, 0.3); // すでに頭打ちの時期をすぎている人も、残りの期間は少しは伸びる
+  if (t0 > 0.05 && t0 < GROW_T_END - 0.5) curveNormalize(c, GROW_KAP[typ], t0);
+  c.h = 15; // ヒントは出さない
+  b[74] = c;
 }
 function ensureGrowAll() {
   if (!G || !G.buin) return;
   for (var i = 1; i <= G.N; i++) {
     var b = G.buin[i];
     if (!b) continue;
-    if (b[66]) { applyBody(b); continue; }
+    if (b[66]) { applyBody(b); if (!b[74] && b[65]) migrateCurve(b); continue; }
     if (i === G.P || G.ed === "chu" || G.ed === "kou") initGrow(b, G.ed, b[7], true);
   }
 }

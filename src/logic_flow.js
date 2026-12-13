@@ -73,12 +73,20 @@ function eventLabel(e) {
 }
 // 旧バージョンのセーブ（ver<3）を現行仕様へ。日程（記録会の種目・2種目日）を作り直し、学校名の候補も県内の学校に入れ替える
 function migrateSave(g) {
-  if (g.ver >= 4) return g;
+  if (g.ver >= 5) return g;
   if (g.ver < 3 || g.ver == null) g = migrateSave3(g);
-  return migrateSave4(g);
+  if (g.ver < 4) g = migrateSave4(g);
+  return migrateSave5(g);
+}
+// Round 12（ver 5）: 成長曲線。成長タイプのある選手（自分・中高のチームメイト）に曲線を割り当てる（これまでの成長は変えず、これからの倍率だけ）
+function migrateSave5(g) {
+  G = g; g.ver = 5;
+  ensureGrowAll();
+  return G;
 }
 // Round 11（ver 4）: 世界陸上・五輪・日本選手権を追加。日程を作り直し、済み・出欠の設定は種類と日付で引き継ぐ
 function migrateSave4(g) {
+  if (g.ver >= 4) return g;
   var oldSched = g.sched || [], keyOf = {}, ent = g.entries || {}, newEnt = {};
   oldSched.forEach(function (e) { keyOf[e.id] = e.kind + ":" + e.day + ":" + (e.key != null ? e.key : e.dist); });
   var oldVals = {};
@@ -118,7 +126,7 @@ function dayOrd(d) { return d >= 91 ? d - 91 : d + 274; }
 // ---------------- 新規ゲーム ----------------
 function newGame(sei, mei, school, prefId) {
   G = {
-    ver: 4, baseYear: 2027, jnc: {}, worldSel: {}, worldHist: [], recent: {}, ed: "chu", edYear: 1, year: 1, day: 91, N: 0, P: 0, buin: [null],
+    ver: 5, baseYear: 2027, jnc: {}, worldSel: {}, worldHist: [], recent: {}, ed: "chu", edYear: 1, year: 1, day: 91, N: 0, P: 0, buin: [null],
     kihon: [], coachKihon: [], teamName: school || "桜ヶ丘中", career: [],
     hist: [], reki: {}, kukanRec: {}, log: [], qual: {}, entries: {}, pref: {},
     coachPtr: 0, sched: [], pool: [], dai: null, ended: false, lastNY: 0, uid: 1,
@@ -234,8 +242,9 @@ function nextDay() {
   if (G.day === 91 && G.lastNY !== G.year) newFiscalYear();
   tyouseiire();
   worldTick();
+  growthTick();
 }
-function afterRace() { G.day++; if (G.day === 366) { G.day = 1; G.year++; } herasiire(); if (G.day === 91 && G.lastNY !== G.year) newFiscalYear(); tyouseiire(); worldTick(); }
+function afterRace() { G.day++; if (G.day === 366) { G.day = 1; G.year++; } herasiire(); if (G.day === 91 && G.lastNY !== G.year) newFiscalYear(); tyouseiire(); worldTick(); growthTick(); }
 
 // 今日／次の大会
 function todaysEvent() {

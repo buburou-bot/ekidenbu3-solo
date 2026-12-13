@@ -45,7 +45,7 @@ function playMeet(w, label) {
 }
 // ---- 1. 世界陸上（2037）：発表 → 日程・記録 → 出場
 let w = boot(); w.localStorage.setItem(w.SAVE_KEY + 'auto', makeSave(11, 'wch')); w.continueFrom();
-must(w.G.ver === 4 && w.dateStr().indexOf('2037年') === 0, '2037年表示 ' + w.dateStr());
+must(w.G.ver === 5 && w.dateStr().indexOf('2037年') === 0, '2037年表示 ' + w.dateStr());
 w.UI.tab = 'sched'; w.render(); let x = w.txt();
 must(/世界陸上2037/.test(x) && /日本代表発表/.test(x) && /代表選考中/.test(x), '日程に世界陸上と発表（選考中）: ' + (x.match(/.{20}代表発表.{20}/) || [])[0]);
 w.UI.tab = 'rec'; w.UI.recTab = 'world'; w.render(); x = w.txt();

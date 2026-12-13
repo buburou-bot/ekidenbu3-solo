@@ -18,7 +18,8 @@ function KH(i) { // その部員に適用される「各種設定」(原作 kiho
 }
 
 // 隠し補正：進学先の環境（強豪／少人数）と、本人の性格・成長タイプの相性で、自分の練習の伸びが数％変わる（growthMult は logic_ekiden.js）
-function growMultOf(i) { return (i === G.P && G.growMult) ? G.growMult : 1; }
+function growMultOf(i) { return ((i === G.P && G.growMult) ? G.growMult : 1) * curveGain(G.buin[i]); }
+// 成長曲線（Round 12）: 本人ごとの「伸びる時期」。curveGain は練習の伸びにかける倍率（logic_game.js の growthCurve 参照。曲線のない部員は 1）
 
 // ---------------- 練習（原作 frame15 itigun / nigun） ----------------
 function itigun(i, rebanda) {
@@ -30,8 +31,8 @@ function itigun(i, rebanda) {
   b[st] = b[st] + berut2 * growMultOf(i) / 100;
   if (b[18] < 60) {
     if (R() < 0.05) {
-      if (b[st] < 400) b[st] = b[st] + berut2 * 6 / 100;
-      else b[st] = b[st] + berut2 * 2 / 100;
+      if (b[st] < 400) b[st] = b[st] + berut2 * 6 * curveGain(b) / 100;
+      else b[st] = b[st] + berut2 * 2 * curveGain(b) / 100;
       b[18] += 10;
     }
   }
@@ -52,7 +53,7 @@ function nigun(i, rebanda) {
   if (b[57] == 0) berut2 = Math.floor(berut2 / 3);
   b[st] = b[st] + berut2 * growMultOf(i) / 100;
   if (b[18] < 60) {
-    if (R() < 0.05) { b[st] = b[st] + berut2 * 2 / 100; b[18] += 5; }
+    if (R() < 0.05) { b[st] = b[st] + berut2 * 2 * curveGain(b) / 100; b[18] += 5; }
   }
   for (var k = 11; k <= 13; k++) {
     if (b[k] < (rebanda - 1) % 4 * 100 + 50) {
@@ -79,7 +80,7 @@ function rezohantei(i, rebanda) {
     b[57] = rebanda;
     b[58]++;
     if (b[58] > 4) {
-      var aert = R();
+      var aert = R() / Math.max(0.05, Math.min(2, curveGain(b))); // 能力の上限が伸びる（5%）・上限まで一気に伸びる（5%）確率も、伸びる時期かどうかで変わる
       if (mahiro > 5) {
         if (aert < 0.05) {
           if (b[57] < 5) { if (b[14] < 400) b[14] += 5; else b[14] += 2; }
@@ -230,6 +231,7 @@ function jikohantei() {
 function tyouseiire() {
   for (var i = 1; i <= G.N; i++) {
     var b = G.buin[i], K = KH(i);
+    if (b[74]) ageDecline(b); // 年齢による衰え（社会人・曲線のある選手のみ）
     if (b[14] > 500) b[14] = 500; if (b[15] > 500) b[15] = 500; if (b[16] > 500) b[16] = 500;
     if (b[11] > b[14]) b[11] = b[14]; if (b[12] > b[15]) b[12] = b[15]; if (b[13] > b[16]) b[13] = b[16];
     if (b[21] > 200) b[21] = 200; else if (b[21] < 0) b[21] = 0;
