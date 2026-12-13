@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>駅伝部ゲーム3　ひとり立ち編（中学・高校・大学・社会人）</title>
 <style>*{box-sizing:border-box}
 body{margin:0;background:#1d2a22;font-family:"Hiragino Kaku Gothic ProN","Meiryo","Noto Sans JP",sans-serif;color:#222;font-size:14px}
@@ -42,6 +42,9 @@ select,input[type=text]{font-size:14px;padding:3px}
 .tabs2 button{margin:2px}
 .scroll{overflow-x:auto}
 .center{text-align:center}
+
+/* ダブルタップでの拡大を防ぐ */
+html, body, button, a, input, select, label { touch-action: manipulation; }
 </style></head>
 <body><div id="app"></div>
 <script>
@@ -3214,5 +3217,16 @@ function viewEnding() {
   return h + '<p class="center"><button class="b" onclick="go(\'title\')">タイトルへ</button></p></div>';
 }
 window.addEventListener("load", function () { render(); });
+
+// ダブルタップでの拡大を防ぐ（iOS Safari は viewport の指定を無視するため）
+(function () {
+  var last = 0;
+  document.addEventListener("touchend", function (e) {
+    var now = Date.now();
+    if (now - last < 350) { e.preventDefault(); if (e.target && e.target.click) e.target.click(); }
+    last = now;
+  }, { passive: false });
+  document.addEventListener("gesturestart", function (e) { e.preventDefault(); }, { passive: false });
+})();
 
 </script></body></html>

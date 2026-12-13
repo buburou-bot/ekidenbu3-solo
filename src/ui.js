@@ -631,3 +631,14 @@ function viewEnding() {
   return h + '<p class="center"><button class="b" onclick="go(\'title\')">タイトルへ</button></p></div>';
 }
 window.addEventListener("load", function () { render(); });
+
+// ダブルタップでの拡大を防ぐ（iOS Safari は viewport の指定を無視するため）
+(function () {
+  var last = 0;
+  document.addEventListener("touchend", function (e) {
+    var now = Date.now();
+    if (now - last < 350) { e.preventDefault(); if (e.target && e.target.click) e.target.click(); }
+    last = now;
+  }, { passive: false });
+  document.addEventListener("gesturestart", function (e) { e.preventDefault(); }, { passive: false });
+})();

@@ -39,3 +39,6 @@ select,input[type=text]{font-size:14px;padding:3px}
 .tabs2 button{margin:2px}
 .scroll{overflow-x:auto}
 .center{text-align:center}
+
+/* ダブルタップでの拡大を防ぐ */
+html, body, button, a, input, select, label { touch-action: manipulation; }

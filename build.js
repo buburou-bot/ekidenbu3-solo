@@ -3,7 +3,7 @@ const files=['data_orig.js','data_pref.js','data_chu_eki.js','data_school.js','d
 const js=files.map(f=>'// ===== '+f+'\n'+fs.readFileSync(__dirname+'/src/'+f,'utf8')).join('\n');
 const css=fs.readFileSync(__dirname+'/src/ui.css','utf8');
 const html=`<!DOCTYPE html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>駅伝部ゲーム3　ひとり立ち編（中学・高校・大学・社会人）</title>
 <style>${css}</style></head>
 <body><div id="app"></div>
