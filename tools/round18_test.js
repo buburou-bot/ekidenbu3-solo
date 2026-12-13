@@ -81,7 +81,7 @@ must(e2.rows.some(function (x) { return x.me; }), 'JO 自分の結果が出る')
 var e1 = fj.events.filter(function (x) { return x.dist === '1500_1'; })[0], e3 = fj.events.filter(function (x) { return x.dist === '3000_3'; })[0];
 info.jo = { w1: e1.rows[0].s, w2: e2.rows[0].s, w3: e3.rows[0].s };
 // 国体
-var t5 = prefTime('kou', '5000', 3);
+var t5 = prefTime('kou', '5000', 1);
 ev = seasonOf('kou', 2, 'kou_kokutai', '5000', t5 - 100, 30); must(eventAvailable(ev), '国体 少年A 基準内');
 ev = seasonOf('kou', 1, 'kou_kokutai', '5000', t5 - 100, 30); must(!eventAvailable(ev), '国体 少年A 高1は出られない');
 ev = seasonOf('kou', 3, 'kou_kokutai', '5000', t5 + 100, 30); must(!eventAvailable(ev), '国体 少年A 基準外');

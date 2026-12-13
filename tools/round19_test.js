@@ -19,10 +19,10 @@ must(ED_DISTS.kou.indexOf('3000') >= 0 && ED_DISTS.dai.indexOf('3000') >= 0 && E
   must(b[63] < 599999 && (G.reki[ed]['3000'] || []).some(function (x) { return x.me; }), ed + ' 3000mが自己ベスト・歴代に入る ' + b[63]);
   must(r.events.some(function (x) { return x.dist === '3000'; }), ed + ' 3000mの結果');
 });
-// --- 国体 少年A：県高校総体の5000mで優勝すれば県代表。そうでなくても県内3位相当の記録で県代表
+// --- 国体 少年A：県高校総体の5000mで優勝すれば県代表。そうでなくても県内1位相当の記録で県代表（Round 20）
 var evA = fresh('kou', 3, 'kou_kokutai'); must(!eventAvailable(evA), '少年A 何もなければ選ばれない');
 natWinSet('A', G.P); must(eventAvailable(evA), '少年A 県総体5000m優勝で県代表'); G.year = 3; must(!eventAvailable(evA), '少年A 優勝は翌年に持ち越さない'); G.year = 2;
-G.natWin = {}; G.day = evA.day - 30; setPB(G.P, '5000', prefTime('kou', '5000', 3) - 50); G.day = evA.day; must(eventAvailable(evA), '少年A 県内3位相当の記録で県代表');
+G.natWin = {}; G.day = evA.day - 30; setPB(G.P, '5000', prefTime('kou', '5000', 1) + 300); G.day = evA.day; must(!eventAvailable(evA), '少年A 県内1位に届かない記録では選ばれない'); G.day = evA.day - 29; setPB(G.P, '5000', prefTime('kou', '5000', 1) - 50); G.day = evA.day; must(eventAvailable(evA), '少年A 県内1位相当の記録で県代表');
 evA = fresh('kou', 1, 'kou_kokutai'); natWinSet('A', G.P); must(!eventAvailable(evA), '少年A 高1は出られない');
 evA = fresh('kou', 3, 'kou_ken'); for (var q = 11; q <= 13; q++) G.buin[G.P][q] = 900; G.qual = {}; runMeet(evA, ['5000']); must(natWon('A', G.P), '県高校総体5000mで優勝すると記録される');
 // --- 国体 少年B：国体県予選（中3＋高1）で優勝すれば県代表

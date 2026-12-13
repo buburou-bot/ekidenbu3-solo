@@ -2,7 +2,7 @@
 const fs = require('fs'), cp = require('child_process'), path = require('path');
 const ROOT = path.join(__dirname, '..');
 const FILES = ['data_orig.js', 'data_pref.js', 'data_chu_eki.js', 'data_school.js','data_world.js','logic_core.js', 'logic_game.js', 'logic_flow.js', 'logic_race.js', 'logic_ekiden.js','logic_world.js'];
-function srcNew() { return FILES.map(f => fs.readFileSync(path.join(ROOT, 'src', f), 'utf8')).join('\n'); }
+function srcNew() { return FILES.map(f => fs.readFileSync(path.join(ROOT, 'src', f), 'utf8')).join('\n') + '\n' + (process.env.OVR || ''); } // OVR: 検証用に定数を上書き（例 OVR='CURVE_K_EARLY=2;'）
 // 旧版（既定は第9ラウンド最終コミット d88fa47）
 function srcOld(rev) {
   rev = rev || 'd88fa47';

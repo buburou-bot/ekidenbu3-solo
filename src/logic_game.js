@@ -363,10 +363,11 @@ var PEAK_MIX = { // [確率, 中心, ばらつき, 下限, 上限]  P は中1の
   2: [[0.14, 4.9, 0.5, 3.8, 5.6], [0.42, 7.8, 1.1, 6.0, 9.6], [0.44, 12.5, 1.8, 9.8, 16.5]],
   3: [[0.05, 5.0, 0.4, 4.2, 5.6], [0.25, 8.3, 0.9, 6.5, 9.8], [0.70, 13.0, 1.8, 10.0, 17.0]]
 };
+var CURVE_K_EARLY = 1.25; // ピークが高校までの選手の伸びの倍率（Round 20: 2.3→1.25。高校でピークの選手が大人と同じ実力になって高校記録を大きく超えないように。生涯ベストはやや遅く=13分40秒台）
 var CURVE_KSCALE = 0.85; // Round 17: 練習の強度が増え、中学でも疲れずに練習できるようになった分の伸びすぎを抑える（全体の倍率）
 var PEAK_K = { 1: 1.0, 2: 1.0, 3: 1.04 }; // タイプ別の伸びの大きさの補正（晩成はわずかに大きく：晩成が単に損にならないように）
-var TAL_D = 200, TAL_K = 0.0; // Round 19: 素質 1 あたり 未成熟の差し引き -TAL_D、伸びの倍率 +TAL_K
-function rollTalent() { var t = rnorm(); if (R() < 0.02) t += 0.8 + R(); return t; } // まれに飛び抜けた才能（数百人に1人）
+var TAL_D = 260, TAL_K = 0.0; // Round 19: 素質 1 あたり 未成熟の差し引き -TAL_D、伸びの倍率 +TAL_K
+function rollTalent() { var t = rnorm(); if (R() < 0.02) t += 1.0 + 1.5 * R(); return t; } // まれに飛び抜けた才能（数百人に1人）
 function rollPeak(typ) {
   var mix = PEAK_MIX[typ], u = R(), acc = 0;
   for (var i = 0; i < mix.length; i++) { acc += mix[i][0]; if (u < acc || i === mix.length - 1) { var m = mix[i]; return clampN(m[1] + m[2] * rnorm(), m[3], m[4]); } }
@@ -387,7 +388,7 @@ function rollCurve(typ, t0) {
   c.w = 0.7 + 0.09 * P + R() * 0.3;
   c.A = P < 6 ? 2.4 + R() * 1.2 : (P < 10 ? 1.6 + R() * 0.9 : 2.2 + R() * 1.4);
   c.f0 = P < 6 ? 0.35 + R() * 0.2 : (P < 10 ? 0.55 + R() * 0.25 : 0.25 + R() * 0.15);
-  c.k = CURVE_KSCALE * PEAK_K[typ] * (P < 6 ? 2.3 : (P < 10 ? 1.35 : 1.25)) * Math.max(0.5, 1 + TAL_K * c.tal); // ピークが早いほど短い期間で伸びきるので、倍率を大きく
+  c.k = CURVE_KSCALE * PEAK_K[typ] * (P < 6 ? CURVE_K_EARLY : (P < 10 ? 1.35 : 1.25)) * Math.max(0.5, 1 + TAL_K * c.tal); // ピークが早いほど短い期間で伸びきるので、倍率を大きく
   c.s = P - 0.2; c.r = 0.0 + R() * 0.05; // ピークのころに伸びが止まる
   c.dp = Math.max(P + 0.5, 5.3) + R() * 0.3; c.td = c.dp; // 高校でピークの人は、高校のあいだは落とさず大学から落とす
   c.dr = 80 + R() * 20; // 衰えの速さ（能力値/年・各種目）。大学以降は同じ能力でも記録が出やすいので、ピーク後はしっかり落とす
@@ -427,8 +428,11 @@ function ageDecline(b) { // ピークのあと（dp）から少しずつ落ち�
 // D(t) は年とともに 0 に向かって減り、減った分を毎日そのまま能力に足す（matTick）。タイムの式は原作のまま。
 //   D0 = 700 前後（中1の4/1時点。能力35前後の中1が 1500m 5分前後になる値。個人差 ±45）。R は旧・学年補正と同じ減り方（中1:1 → 中3:約0.4 → 高3:約0.06 → 0）。
 //   σ はピークの時期 P が早いほど小さい（早熟傾向の選手ほど早く体ができあがる）。上限（b[14..16]）は大人基準のまま。
-var MAT_D0 = 700;
-var MAT_R = [[0, 1], [1, 0.80], [2, 0.52], [3, 0.31], [4, 0.18], [5, 0.09], [6, 0.035], [7, 0]];
+var MAT_D0 = 700, MAT_DMIN = 0; // Round 20: 素質が飛び抜けた選手は中1の時点で未成熟の差し引きがほぼ0（中1歴代級）
+// Round 20: 体ができあがるのを、実際の成長に合わせてゆっくりに（高3でもまだ伸びしろが残り、大学〜22歳ごろに大人の体になる）。
+//   旧 [[0,1],[1,.80],[2,.52],[3,.31],[4,.18],[5,.09],[6,.035],[7,0]] では、早熟の高校生が大人と同じ実力になり、高校記録を超える選手が多すぎた。
+var MAT_R = [[0, 1], [1, 0.87], [2, 0.72], [3, 0.6], [4, 0.5], [5, 0.42], [6, 0.34], [7, 0.26], [8, 0.18], [9, 0.11], [10, 0.05], [11, 0]];
+var MAT_TAL_S = 0.85; // Round 20: 素質による「体の早い仕上がり」の差は、ふつうの未成熟より早く（σ×0.85で）なくなる（中学では大きな差、高校では小さく）
 function matR(x) {
   var A = MAT_R, n = A.length;
   if (x <= 0) return 1;
@@ -436,12 +440,13 @@ function matR(x) {
   for (var k = 0; k < n - 1; k++) if (x <= A[k + 1][0]) return A[k][1] + (A[k + 1][1] - A[k][1]) * (x - A[k][0]) / (A[k + 1][0] - A[k][0]);
   return 0;
 }
-function matSigma(P) { return clampN(0.45 + 0.08 * (P || 7), 0.8, 1.45); } // Round 19: 体ができあがるのを少し遅く（0.35+0.085P → 0.45+0.08P。中3の上位が速くなりすぎない）
-function matRemain(b) { var c = b && b[74]; if (!c || c.D0 == null) return 0; return c.D0 * matR(curveYears(b) / c.ms); }
+var MAT_SA = 0, MAT_SB = 1 / 9, MAT_SL = 0.45, MAT_SH = 1.3; // σ = P/9：体ができあがるのはピークの時期 P のころ
+function matSigma(P) { return clampN(MAT_SA + MAT_SB * (P || 7), MAT_SL, MAT_SH); } // Round 20: 0.45+0.08P（0.8〜1.45）→ P/9（0.45〜1.3） // Round 19: 体ができあがるのを少し遅く（0.35+0.085P → 0.45+0.08P。中3の上位が速くなりすぎない）
+function matRemain(b) { var c = b && b[74]; if (!c || c.D0 == null) return 0; var t = curveYears(b); return Math.max(0, c.D0 * matR(t / c.ms) + (c.Dt || 0) * matR(t / (c.ms * MAT_TAL_S))); }
 function matOff(b) { var c = b && b[74]; return (c && c.mo) || 0; } // いま能力から差し引かれている未成熟の分
 function ensureMaturity(b, noOffset) {
   var c = b && b[74]; if (!c || c.mo != null) return;
-  if (c.D0 == null) { c.D0 = noOffset ? MAT_D0 : clampN(MAT_D0 + 45 * rnorm() - TAL_D * (c.tal || 0), 100, 820); c.ms = matSigma(c.P); } // 中1の時点の体のでき方には個人差（1500m で ±15秒ほど）
+  if (c.D0 == null) { c.D0 = noOffset ? MAT_D0 : clampN(MAT_D0 + 45 * rnorm(), 100, 820); c.Dt = noOffset ? 0 : clampN(c.D0 - TAL_D * (c.tal || 0), MAT_DMIN, 900) - c.D0; c.ms = matSigma(c.P); } // 中1の時点の体のでき方には個人差（1500m で ±15秒ほど）
   var off = noOffset ? 0 : matRemain(b);
   for (var k = 11; k <= 13; k++) b[k] -= off;
   c.mo = off;
@@ -546,7 +551,7 @@ var KOKUTAI_B = [49175, 49395, 49768, 49846, 49897, 50074, 50114, 50292, 50341, 
 for (var kb = 1; kb <= 32; kb++) KOKUTAI_B.push(Math.floor(52900 + (55900 - 52900) * Math.pow(kb / 32, 1.15))); // 16位以降（予選落ち）は 8:49〜9:19 の想定
 function natThreshold(m, dist) { // 県代表に選ばれる記録[cs]
   if (m.sel === "jo") return Math.floor(prefTime("chu", dist, 3) * (DIST_GF[dist] || 1)); // 県内3位相当（各県の代表は1〜2人＋標準記録）
-  if (m.sel === "kokutaiA") return prefTime("kou", dist, 3); // 県内の高校生3位相当（県高校総体の5000mで優勝しても選ばれる）。Round 19: 2位相当 → 3位相当
+  if (m.sel === "kokutaiA") return prefTime("kou", dist, 1); // 県内の高校生1位相当（県高校総体の5000mで優勝しても選ばれる）。Round 19: 2位→3位相当、Round 20: 「県内で1位なら選ばれる」→ 1位相当
   return 84500; // 成年：14分05秒00
 }
 // 県大会の優勝者（国体の選考）。key: "A"=県高校総体の5000m 優勝（少年A）、"B"=国体県予選（少年B 3000m）優勝。年ごとに uid を覚える

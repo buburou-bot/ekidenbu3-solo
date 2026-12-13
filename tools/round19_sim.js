@@ -1,4 +1,4 @@
-// Round 19: 国体の選考（少年B＝国体県予選で優勝／少年A＝県高校総体5000m優勝 or 県内3位相当）の出場率と順位
+// Round 19: 国体の選考（少年B＝国体県予選で優勝／少年A＝県高校総体5000m優勝 or 県内1位相当）の出場率と順位
 // 使い方: node tools/round19_sim.js [人数/タイプ=100] [県番号 ...=13 31]
 const { srcNew, run, POLICY } = require('./sim_lib');
 const N = +(process.argv[2] || 100), PREFS = process.argv.slice(3).length ? process.argv.slice(3).map(Number) : [13, 31];
@@ -36,5 +36,5 @@ for (const p of PREFS) {
   const o = R[p];
   console.log('==== 県 ' + p + '（各タイプ ' + N + ' 人＝計 ' + N * 3 + ' 人）');
   for (const [k, nm] of [['B3', '国体B 中3'], ['B1', '国体B 高1']]) { const T = o[k]; console.log(nm + '：県予選 ' + T.opp + ' 回、優勝＝県代表 ' + T.sel + ' 回（' + pc(T.sel, T.opp) + '）、県予選の順位中央値 ' + med(T.ky) + '位 | 国体Bで出場した順位中央値 ' + (T.rank.length ? med(T.rank) : '--') + '位 / ' + (T.win.length ? '優勝 ' + f(med(T.win)) : '')); }
-  for (const [k, nm] of [['A2', '国体A 高2'], ['A3', '国体A 高3']]) { const T = o[k]; console.log(nm + '：県代表に選ばれた ' + T.sel + ' / ' + T.opp + '（' + pc(T.sel, T.opp) + '）［うち県総体5000m優勝 ' + T.viaWin + ' 回。県内3位相当の記録だけなら ' + T.oldRule + ' 回］ 順位中央値 ' + (T.rank.length ? med(T.rank) : '--')); }
+  for (const [k, nm] of [['A2', '国体A 高2'], ['A3', '国体A 高3']]) { const T = o[k]; console.log(nm + '：県代表に選ばれた ' + T.sel + ' / ' + T.opp + '（' + pc(T.sel, T.opp) + '）［うち県総体5000m優勝 ' + T.viaWin + ' 回。参考：旧ルール（県内2位相当の記録）なら ' + T.oldRule + ' 回］ 順位中央値 ' + (T.rank.length ? med(T.rank) : '--')); }
 }
