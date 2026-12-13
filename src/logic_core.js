@@ -38,7 +38,7 @@ function itigun(i, rebanda) {
   }
   for (var k = 11; k <= 13; k++) {
     if (b[k] < (rebanda - 1) % 4 * 100 + 150) {
-      if (b[k] < b[st] - 50) b[k] += Math.floor(berut2 / 5) / 100;
+      if (b[k] < b[st] - 50) b[k] += Math.floor(berut2 / 5) / 100 * catchUpMult(b);
     }
   }
   mahiro = matahue[rebanda] - 0.6 + berut / 10;
@@ -57,7 +57,7 @@ function nigun(i, rebanda) {
   }
   for (var k = 11; k <= 13; k++) {
     if (b[k] < (rebanda - 1) % 4 * 100 + 50) {
-      if (b[k] < b[st] - 50) b[k] += Math.floor(berut2 / 5) / 100;
+      if (b[k] < b[st] - 50) b[k] += Math.floor(berut2 / 5) / 100 * catchUpMult(b);
     }
   }
   mahiro = matahue2[rebanda] - 0.6 + berut / 10;
@@ -80,7 +80,7 @@ function rezohantei(i, rebanda) {
     b[57] = rebanda;
     b[58]++;
     if (b[58] > 4) {
-      var aert = R() / Math.max(0.05, Math.min(2, curveGain(b))); // 能力の上限が伸びる（5%）・上限まで一気に伸びる（5%）確率も、伸びる時期かどうかで変わる
+      var aert = R() / Math.max(b[74] ? 0.005 : 0.05, Math.min(2, curveGain(b))); // 曲線のある選手は、頭打ちのあと（倍率ほぼ0）は上限もほぼ伸びない // 能力の上限が伸びる（5%）・上限まで一気に伸びる（5%）確率も、伸びる時期かどうかで変わる
       if (mahiro > 5) {
         if (aert < 0.05) {
           if (b[57] < 5) { if (b[14] < 400) b[14] += 5; else b[14] += 2; }
@@ -160,8 +160,8 @@ function kojiren(i) {
       break;
     case 3: case 4: case 5:
       var s = b[30] + 8, c = b[30] + 11; // 3→11/14, 4→12/15, 5→13/16
-      if (res < 2) b[s] += 5;
-      else if (res < 3) { if (b[c] < 300) b[c] += 50; else if (b[c] < 400) b[c] += 35; else b[c] += 20; }
+      if (res < 2) b[s] += 5 * catchUpMult(b);
+      else if (res < 3) { var cg = catchUpMult(b); if (b[c] < 300) b[c] += 50 * cg; else if (b[c] < 400) b[c] += 35 * cg; else b[c] += 20 * cg; }
       mahiro = 9; kegahantei(i); break;
     case 6: if (res < 5) b[25] += 0.2; mahiro = 9; kegahantei(i); break;
     case 7: if (res < 5) b[26] += 0.2; mahiro = 9; kegahantei(i); break;

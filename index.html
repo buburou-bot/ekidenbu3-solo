@@ -276,7 +276,7 @@ function itigun(i, rebanda) {
   }
   for (var k = 11; k <= 13; k++) {
     if (b[k] < (rebanda - 1) % 4 * 100 + 150) {
-      if (b[k] < b[st] - 50) b[k] += Math.floor(berut2 / 5) / 100;
+      if (b[k] < b[st] - 50) b[k] += Math.floor(berut2 / 5) / 100 * catchUpMult(b);
     }
   }
   mahiro = matahue[rebanda] - 0.6 + berut / 10;
@@ -295,7 +295,7 @@ function nigun(i, rebanda) {
   }
   for (var k = 11; k <= 13; k++) {
     if (b[k] < (rebanda - 1) % 4 * 100 + 50) {
-      if (b[k] < b[st] - 50) b[k] += Math.floor(berut2 / 5) / 100;
+      if (b[k] < b[st] - 50) b[k] += Math.floor(berut2 / 5) / 100 * catchUpMult(b);
     }
   }
   mahiro = matahue2[rebanda] - 0.6 + berut / 10;
@@ -318,7 +318,7 @@ function rezohantei(i, rebanda) {
     b[57] = rebanda;
     b[58]++;
     if (b[58] > 4) {
-      var aert = R() / Math.max(0.05, Math.min(2, curveGain(b))); // 能力の上限が伸びる（5%）・上限まで一気に伸びる（5%）確率も、伸びる時期かどうかで変わる
+      var aert = R() / Math.max(b[74] ? 0.005 : 0.05, Math.min(2, curveGain(b))); // 曲線のある選手は、頭打ちのあと（倍率ほぼ0）は上限もほぼ伸びない // 能力の上限が伸びる（5%）・上限まで一気に伸びる（5%）確率も、伸びる時期かどうかで変わる
       if (mahiro > 5) {
         if (aert < 0.05) {
           if (b[57] < 5) { if (b[14] < 400) b[14] += 5; else b[14] += 2; }
@@ -398,8 +398,8 @@ function kojiren(i) {
       break;
     case 3: case 4: case 5:
       var s = b[30] + 8, c = b[30] + 11; // 3→11/14, 4→12/15, 5→13/16
-      if (res < 2) b[s] += 5;
-      else if (res < 3) { if (b[c] < 300) b[c] += 50; else if (b[c] < 400) b[c] += 35; else b[c] += 20; }
+      if (res < 2) b[s] += 5 * catchUpMult(b);
+      else if (res < 3) { var cg = catchUpMult(b); if (b[c] < 300) b[c] += 50 * cg; else if (b[c] < 400) b[c] += 35 * cg; else b[c] += 20 * cg; }
       mahiro = 9; kegahantei(i); break;
     case 6: if (res < 5) b[25] += 0.2; mahiro = 9; kegahantei(i); break;
     case 7: if (res < 5) b[26] += 0.2; mahiro = 9; kegahantei(i); break;
@@ -598,7 +598,10 @@ function gfAt(t) {
 function gradeFactor(i) {
   if (G.ed !== "chu" && G.ed !== "kou") return 1;
   var b = G.buin[i], g = Math.max(1, Math.min(ED[G.ed].years, b[7]));
-  return gfAt(ED_T0[G.ed] + (g - 1) + Math.min(1, dayOrd(G.day) / 365));
+  var f = gfAt(ED_T0[G.ed] + (g - 1) + Math.min(1, dayOrd(G.day) / 365));
+  // Round 13: 学年補正（体ができあがっていない分の遅さ）は、体の成熟が早い選手（ピークの早い成長曲線）ほど小さい
+  var c = b[74]; if (c && c.P) f = 1 + (f - 1) * clampN((c.P - 3.5) / 4.5, 0, 1);
+  return f;
 }
 // 編ごとの種目（記録会・自己ベスト表・歴代記録）。中学は800/1500/3000、高校は800/1500/5000（10000m・ハーフは出ない）
 var ED_DISTS = { chu: ["800", "1500", "3000"], kou: ["800", "1500", "5000"], dai: ["800", "1500", "5000", "10000", "half"], sha: ["800", "1500", "5000", "10000", "half"] };
@@ -832,6 +835,8 @@ function fNormal(t) {
 function fEarly(t) { return 1 - Math.exp(-Math.max(0, t) / 0.70); } // 中3で約94%、高1でほぼ完了
 function fLateTime(t) { return fNormal(Math.max(0, t - 0.6) * 0.78); } // 遅れて高校〜大学前半まで
 function statSum(b) { return (b[11] || 0) + (b[12] || 0) + (b[13] || 0); }
+// 成長曲線用の時間軸（年度単位。1〜3月は前の年度のつづき。growYears は1〜3月に1年ぶん飛ぶので曲線には使わない）
+function curveYears(b) { return (!G || !b[66] || b[73] == null) ? 0 : Math.max(0, ((G.day >= 91 ? G.year : G.year - 1) - b[73]) * 365 + dayOrd(G.day)) / 365; }
 function growYears(b) { return (!G || !b[66] || b[73] == null) ? 0 : Math.max(0, (G.year - b[73]) * 365 + dayOrd(G.day)) / 365; }
 function seichouName(b) { return SEICHOU[b[65]] || ""; }
 function rollAdult(typ) {
@@ -900,7 +905,6 @@ function initGrow(b, ed, grade, migrate) {
 //   表示は従来どおりA〜Gの評価のみ（数値は出さない）。曲線のない部員（大学・社会人のチームメイト）は倍率1のまま。
 // =====================================================================
 var GROW_T_END = 18; // 中1〜社会人8年目の終わり
-var GROW_KAP = { 1: 1.0, 2: 1.0, 3: 1.04 }; // 倍率の合計の目標（÷18）。早熟は早く伸びきる分、わずかに低く、晩成は遅い分わずかに高く（タイプ間の到達点をそろえる調整）
 function rnorm() { return (R() + R() + R() - 1.5) * 2; } // 平均0・標準偏差およそ1
 function clampN(x, lo, hi) { return Math.max(lo, Math.min(hi, x)); }
 function curveRaw(c, t) {
@@ -908,71 +912,78 @@ function curveRaw(c, t) {
   if (c.s < 90) { var x = clampN((t - c.s) / 0.8, 0, 1); m *= 1 - (1 - c.r) * x * x * (3 - 2 * x); }
   return m;
 }
-function curveAt(c, t) { return Math.min(5, c.k * curveRaw(c, t)); }
-function curveNormalize(c, kap, t0) {
-  var I = 0, from = t0 || 0; c.k = 1;
-  for (var t = from; t < GROW_T_END; t += 0.05) I += curveRaw(c, t) * 0.05;
-  c.k = clampN(kap * (GROW_T_END - from) / Math.max(0.2, I), 0.3, 3);
+function curveAt(c, t) { return Math.min(6, c.k * curveRaw(c, t)); }
+// typ: 1早熟 2普通 3晩成。pat: 0=そのタイプらしい型  1=例外
+// Round 13: 倍率の合計をそろえる正規化はやめた。選手ごとに「ピークの時期 P」（＝伸びの山の中心 c と、衰え始め dp のもと）をタイプ別の広い分布から抽選する。
+//   タイプは傾向であって決まりではない：早熟でも大学・社会人でピークの人がいて、晩成でも大学でピークの人がいる。分布は重なる。
+//   P のあと（dp）から能力は少しずつ落ちるので、生涯ベストはピークのころの記録になる。
+var PEAK_MIX = { // [確率, 中心, ばらつき, 下限, 上限]  P は中1の4/1からの年数（高1=3, 大1=6, 社1=10）
+  1: [[0.60, 4.3, 0.6, 3.0, 5.2], [0.23, 7.2, 1.0, 6.0, 9.0], [0.17, 12.0, 1.8, 9.5, 16.0]],
+  2: [[0.14, 4.9, 0.5, 3.8, 5.6], [0.42, 7.8, 1.1, 6.0, 9.6], [0.44, 12.5, 1.8, 9.8, 16.5]],
+  3: [[0.05, 5.0, 0.4, 4.2, 5.6], [0.25, 8.3, 0.9, 6.5, 9.8], [0.70, 13.0, 1.8, 10.0, 17.0]]
+};
+var PEAK_K = { 1: 1.0, 2: 1.0, 3: 1.04 }; // タイプ別の伸びの大きさの補正（晩成はわずかに大きく：晩成が単に損にならないように）
+function rollPeak(typ) {
+  var mix = PEAK_MIX[typ], u = R(), acc = 0;
+  for (var i = 0; i < mix.length; i++) { acc += mix[i][0]; if (u < acc || i === mix.length - 1) { var m = mix[i]; return clampN(m[1] + m[2] * rnorm(), m[3], m[4]); } }
 }
-// typ: 1早熟 2普通 3晩成。pat: 0=そのタイプらしい型  1=例外（早熟なのに伸び続ける／晩成だが控えめにしか花開かない など）
 function rollCurve(typ, t0) {
-  var c = { typ: typ, pat: 0, k: 1, c: 6, w: 1.5, A: 1.5, f0: 0.6, s: 99, r: 1, td: 17 + R() * 0.8, dr: 4 + R() * 4, h: 0 };
-  var u = R(), atyp = R() < 0.10, shape = typ;
-  if (atyp) { c.pat = 1; shape = typ === 1 ? 2 : typ === 3 ? 2 : (R() < 0.5 ? 1 : 3); } // 例外：隣のタイプの型
-  if (shape === 1) {
-    if (u < 0.55) { // 高校で一気に伸びて、そのあと止まる
-      c.c = clampN(3.4 + 0.7 * rnorm(), 2.3, 4.9); c.w = 0.7 + R() * 0.6; c.A = 2.0 + R() * 1.4; c.f0 = 0.5 + R() * 0.3;
-      c.s = c.c + c.w * (1.2 + R() * 0.8); c.r = 0.0 + R() * 0.07;
-    } else if (u < 0.9) { // 中3〜高2が中心で、大学の前半まで伸びて頭打ち
-      c.c = clampN(3.8 + 0.7 * rnorm(), 2.6, 5.0); c.w = 1.3 + R() * 0.8; c.A = 1.2 + R() * 0.8; c.f0 = 0.65 + R() * 0.25;
-      c.s = 5.5 + R() * 2.5; c.r = 0.03 + R() * 0.12;
-    } else { // 早熟だが長く伸びる
-      c.c = 4 + R() * 3; c.w = 2 + R(); c.A = 1.0 + R() * 0.6; c.f0 = 0.7 + R() * 0.2; c.s = 12 + R() * 4; c.r = 0.35 + R() * 0.3;
-    }
-    if (typ === 1 && !atyp && R() < 0.55) { c.td = 13 + R() * 3.2; c.dr = 5 + R() * 6; } // 社会人の途中から、すこし落ちる人もいる
-  } else if (shape === 2) {
-    c.c = clampN(7.2 + 1.4 * rnorm(), 5.0, 10.0); c.w = 1.4 + R() * 1.0; c.A = 1.4 + R() * 0.9; c.f0 = 0.55 + R() * 0.25;
-    if (u < 0.25) { c.s = c.c + c.w * (2 + R() * 1.5); c.r = 0.15 + R() * 0.25; } // 一部は大学後半〜社会人で頭打ち
-  } else {
-    if (u < 0.55) { // 大学後半〜社会人で一気に開花
-      c.c = clampN(11.5 + 1.7 * rnorm(), 8.5, 15.5); c.w = 1.0 + R() * 0.9; c.A = 2.8 + R() * 1.4; c.f0 = 0.25 + R() * 0.15;
-    } else if (u < 0.9) { // ゆっくり長く伸びる
-      c.c = clampN(10 + 1.5 * rnorm(), 8.0, 13.5); c.w = 2.0 + R() * 1.2; c.A = 1.6 + R() * 0.8; c.f0 = 0.4 + R() * 0.15;
-    } else { // 開花は控えめ
-      c.c = 9 + R() * 4; c.w = 1.5 + R(); c.A = 0.7 + R() * 0.5; c.f0 = 0.6 + R() * 0.2;
-    }
+  var c = { typ: typ, pat: 0, k: PEAK_K[typ], c: 6, w: 1.5, A: 1.5, f0: 0.6, s: 99, r: 1, td: 17, dr: 4, dp: 0, P: 0, h: 0, v: 2 };
+  var P = rollPeak(typ);
+  if (R() < 0.10) { // 例外：ピークの時期が本来の傾向から外れる
+    c.pat = 1;
+    if (typ === 1) P = clampN(9 + 3 * R() + rnorm(), 7.5, 16);
+    else if (typ === 3) P = clampN(6.5 + 3 * R(), 5.5, 10);
+    else P = R() < 0.5 ? clampN(4.2 + R(), 3.5, 5.4) : clampN(13 + 3 * R(), 12, 16.5);
   }
-  if (typ === 3 && atyp) { c.A = 0.6 + R() * 0.6; c.f0 = 0.55 + R() * 0.25; } // 晩成だが控えめにしか花開かない
-  if (typ === 2) { c.td = 17 + R() * 0.8; c.dr = 4 + R() * 4; }
-  curveNormalize(c, GROW_KAP[typ], t0 || 0);
+  c.P = P;
+  // 伸びの山：ピークの少し前が中心。ピークが早いほど短い期間に集中して伸びる
+  c.c = Math.max(1.5, P - 1.3);
+  c.w = 0.7 + 0.09 * P + R() * 0.3;
+  c.A = P < 6 ? 2.4 + R() * 1.2 : (P < 10 ? 1.6 + R() * 0.9 : 2.2 + R() * 1.4);
+  c.f0 = P < 6 ? 0.35 + R() * 0.2 : (P < 10 ? 0.55 + R() * 0.25 : 0.25 + R() * 0.15);
+  c.k = PEAK_K[typ] * (P < 6 ? 2.3 : (P < 10 ? 1.35 : 1.25)); // ピークが早いほど短い期間で伸びきるので、倍率を大きく
+  c.s = P - 0.2; c.r = 0.0 + R() * 0.05; // ピークのころに伸びが止まる
+  c.dp = Math.max(P + 0.5, 5.3) + R() * 0.3; c.td = c.dp; // 高校でピークの人は、高校のあいだは落とさず大学から落とす
+  c.dr = 80 + R() * 20; // 衰えの速さ（能力値/年・各種目）。大学以降は同じ能力でも記録が出やすいので、ピーク後はしっかり落とす
   return c;
 }
 function assignCurve(b, typ, t0) { b[74] = rollCurve(typ || b[65] || 2, t0); return b[74]; }
 function curveGain(b) { // いまの練習の伸びの倍率（曲線のない選手は 1）
   var c = b && b[74]; if (!c) return 1;
-  return curveAt(c, growYears(b));
+  return curveAt(c, curveYears(b));
 }
-function ageDecline(b) { // 年齢による衰え：曲線の衰え開始（td）を過ぎたら、毎日わずかに能力が落ちる
-  var c = b[74], t = growYears(b); if (!c || t <= c.td) return;
-  var d = c.dr * Math.min(1, (t - c.td) / 1.0) / 365;
+// 頭打ちになったあとも伸びてしまう「曲線を通らない伸び」（練習の底上げ・個人練習の能力/上限アップ）を、曲線のある選手は曲線の倍率に合わせる（Round 13）
+function catchUpMult(b) {
+  var c = b && b[74]; if (!c) return 1;
+  return Math.min(1.5, curveGain(b));
+}
+function ageDecline(b) { // ピークのあと（dp）から少しずつ落ちる。30歳前後（t≈17.5）からはさらに年齢による衰えが加わる
+  var c = b[74], t = curveYears(b); if (!c) return;
+  var d = 0;
+  if (c.dp && t > c.dp) { // ピーク直後はしっかり落とし（大学以降は同じ能力でも記録が出やすいので）、そのあと（約1.2年後から）はゆるやかに落ちる
+    var x = t - c.dp, strong = c.dr * Math.min(1, x / 0.4 + 0.35);
+    d += x <= 1.2 ? strong : Math.max(c.dr * 0.12, strong * Math.max(0.12, 1 - (x - 1.2) / 0.8));
+  }
+  if (t > 17.5) d += 5 * Math.min(1, (t - 17.5) / 1.0);
+  if (d <= 0) return;
+  d /= 365;
   for (var k = 11; k <= 13; k++) if (b[k] > 0) b[k] -= d;
 }
 // ヒント（数値は出さない）：急成長が始まった／伸び悩み／衰え。選手本人にだけ、1回ずつ
 function growthTick() {
   if (!G || !G.buin || !G.P) return;
   var b = G.buin[G.P], c = b[74]; if (!c || G.day % 7 !== 0) return;
-  var t = growYears(b), msg = null, m = curveAt(c, t);
+  var t = curveYears(b), msg = null, m = curveAt(c, t);
   if (!(c.h & 1) && c.A * c.k >= 1.6 && t >= c.c - 0.6 * c.w && t < c.c + c.w && m >= 1.5) { c.h |= 1; msg = "最近、練習の手応えが違う。体がぐんぐん強くなっている気がする！（急成長期）"; }
   else if (!(c.h & 2) && c.s < 90 && c.r < 0.5 && t > c.s + 0.4) { c.h |= 2; msg = "同じ練習をしても、記録がなかなか伸びなくなってきた…（伸び悩み）"; }
   else if (!(c.h & 4) && t > c.td + 0.4) { c.h |= 4; msg = "疲れが抜けにくくなってきた。年齢による衰えが出てくる時期かもしれない。（衰え）"; }
   else if (!(c.h & 8) && c.typ === 3 && c.pat === 0 && t >= 1.5 && t < 4 && m < 0.7) { c.h |= 8; msg = "なかなか結果が出ないが、まだ体は成長の途中。焦らず続けよう。（晩成型）"; }
   if (msg) { G.log.push(msg); G.nyMsg = (G.nyMsg || []).concat([msg]); }
 }
-// 旧セーブ（ver<5）：成長タイプはあるが曲線がない選手に曲線を割り当てる。これまでの成長は変えず、これからの倍率の合計だけ標準並みにそろえる
+// 旧セーブ：成長タイプはあるが曲線がない選手、または Round 12 の曲線（v なし）の選手に、Round 13 の曲線を割り当てる。これまでの能力は変えない
 function migrateCurve(b) {
-  var typ = b[65] || 2, c = rollCurve(typ), t0 = growYears(b);
-  if (c.s < t0) c.r = Math.max(c.r, 0.3); // すでに頭打ちの時期をすぎている人も、残りの期間は少しは伸びる
-  if (t0 > 0.05 && t0 < GROW_T_END - 0.5) curveNormalize(c, GROW_KAP[typ], t0);
+  var c = rollCurve(b[65] || 2);
   c.h = 15; // ヒントは出さない
   b[74] = c;
 }
@@ -981,7 +992,7 @@ function ensureGrowAll() {
   for (var i = 1; i <= G.N; i++) {
     var b = G.buin[i];
     if (!b) continue;
-    if (b[66]) { applyBody(b); if (!b[74] && b[65]) migrateCurve(b); continue; }
+    if (b[66]) { applyBody(b); if (b[65] && (!b[74] || b[74].v !== 2)) migrateCurve(b); continue; }
     if (i === G.P || G.ed === "chu" || G.ed === "kou") initGrow(b, G.ed, b[7], true);
   }
 }
@@ -1115,10 +1126,17 @@ function eventLabel(e) {
 }
 // 旧バージョンのセーブ（ver<3）を現行仕様へ。日程（記録会の種目・2種目日）を作り直し、学校名の候補も県内の学校に入れ替える
 function migrateSave(g) {
-  if (g.ver >= 5) return g;
+  if (g.ver >= 6) return g;
   if (g.ver < 3 || g.ver == null) g = migrateSave3(g);
   if (g.ver < 4) g = migrateSave4(g);
-  return migrateSave5(g);
+  if (g.ver < 5) g = migrateSave5(g);
+  return migrateSave6(g);
+}
+// Round 13（ver 6）: 成長曲線を作り直した（ピークのあと衰える・タイプは傾向）。旧曲線の選手に新しい曲線を割り当てる（これまでの能力は変えない）
+function migrateSave6(g) {
+  G = g; g.ver = 6;
+  ensureGrowAll();
+  return G;
 }
 // Round 12（ver 5）: 成長曲線。成長タイプのある選手（自分・中高のチームメイト）に曲線を割り当てる（これまでの成長は変えず、これからの倍率だけ）
 function migrateSave5(g) {
@@ -1168,7 +1186,7 @@ function dayOrd(d) { return d >= 91 ? d - 91 : d + 274; }
 // ---------------- 新規ゲーム ----------------
 function newGame(sei, mei, school, prefId) {
   G = {
-    ver: 5, baseYear: 2027, jnc: {}, worldSel: {}, worldHist: [], recent: {}, ed: "chu", edYear: 1, year: 1, day: 91, N: 0, P: 0, buin: [null],
+    ver: 6, baseYear: 2027, jnc: {}, worldSel: {}, worldHist: [], recent: {}, ed: "chu", edYear: 1, year: 1, day: 91, N: 0, P: 0, buin: [null],
     kihon: [], coachKihon: [], teamName: school || "桜ヶ丘中", career: [],
     hist: [], reki: {}, kukanRec: {}, log: [], qual: {}, entries: {}, pref: {},
     coachPtr: 0, sched: [], pool: [], dai: null, ended: false, lastNY: 0, uid: 1,
@@ -2414,7 +2432,7 @@ function me() { return G.buin[G.P]; }
 function rebName(r) { return menurot[r]; }
 
 // ---------------- 保存 ----------------
-function packSave() { return { ver: 5, G: G, uidSeq: uidSeq, at: new Date().toLocaleString("ja-JP") }; }
+function packSave() { return { ver: 6, G: G, uidSeq: uidSeq, at: new Date().toLocaleString("ja-JP") }; }
 function saveSlot(n) {
   if (UI.scr !== "game") return false;
   try { localStorage.setItem(SAVE_KEY + n, JSON.stringify(packSave())); return true; } catch (e) { alert("保存できませんでした：" + e); return false; }
@@ -2428,7 +2446,7 @@ function loadSlot(n) {
   if (!s) return;
   try {
     var d = JSON.parse(s); G = d.G; uidSeq = d.uidSeq || 1000; EK = null;
-    if (G.ver == null || G.ver < 5) migrateSave(G); else refreshWorldEvents();
+    if (G.ver == null || G.ver < 6) migrateSave(G); else refreshWorldEvents();
     ensureGrowAll();
     UI.scr = "game"; UI.tab = "main"; UI.race = null; UI.msgs = ["ロードしました（" + d.at + "）"]; render();
   } catch (e) { alert("ロードできませんでした：" + e); }
