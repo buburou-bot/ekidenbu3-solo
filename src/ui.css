@@ -30,7 +30,7 @@ td.n,th.n{text-align:right}
 .bar i.cap{background:#c9dcc4}
 .big{font-size:20px;font-weight:bold}
 .gr{display:inline-block;min-width:22px;text-align:center;font-weight:bold;border-radius:3px;padding:0 3px;color:#fff;background:#666}
-.g-S{background:#c0392b}.g-A{background:#e67e22}.g-B{background:#d4a017}.g-C{background:#27ae60}.g-D{background:#2980b9}.g-E{background:#7f8c8d}.g-F{background:#95a5a6}.g-G{background:#bdc3c7;color:#333}
+.g-S{background:#c0392b}.g-A{background:#e67e22}.g-B{background:#d4a017}.g-C{background:#27ae60}.g-D{background:#2980b9}.g-E{background:#7f8c8d}.g-F{background:#95a5a6}.g-G{background:#bdc3c7;color:#333}.g-none{background:transparent;color:#999;font-weight:normal}
 .log{font-size:13px;color:#444;max-height:160px;overflow:auto;background:#faf8f0;border:1px solid #e0d9c0;padding:5px}
 .msg{background:#fff7d6;border:1px solid #e2c766;padding:8px;border-radius:5px;margin-bottom:10px}
 .ev{color:#a8432f;font-weight:bold}

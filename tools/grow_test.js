@@ -5,6 +5,7 @@ const code = ['data_orig.js', 'data_pref.js', 'data_chu_eki.js', 'data_school.js
 function fail(m) { console.error('FAIL', m); process.exitCode = 1; }
 eval(code + `
 function setGrow(b, typ, adult, h0, bmi) {
+  if (b[74]) b[74].mo = 0; // Round 14: 身長テストでは未成熟の差し引きを外して、能力の伸びだけを見る
   b[65] = typ; b[66] = adult; b[67] = h0; b[68] = statSum(b); b[69] = bmi || 19.0; b[73] = 1; b[4] = 0; b[5] = 0;
   applyBody(b);
 }

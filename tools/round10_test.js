@@ -41,22 +41,19 @@ must(G.hist.some(function (h) { return h.ed === 'chu' && /3000m/.test(h.name); }
 must(!G.hist.some(function (h) { return h.ed === 'chu' && /5000m/.test(h.name); }), '中学に5000mがない');
 log.push('中高の通しプレイ ' + did + ' 大会、戦績 ' + prefHist + ' 件');
 
-// ---------- B. 学年補正はなめらか（日ごとの変化が小さい） ----------
-var maxStep = 0;
+// ---------- B. 成熟（Round 14：学年補正の代わり）はなめらか（日ごとの変化が小さい・年度や編の境目で段差がない） ----------
+var maxStep = 0, gEnd, gStart;
 (function () {
-  var t = [];
-  ['chu', 'kou'].forEach(function (ed) {
-    newGame('a', 'b', 'x', 13); if (ed === 'kou') startEdition('kou', G.buin[G.P], 'x', 0);
-    for (var g = 1; g <= 3; g++) for (var d = 0; d < 365; d++) { G.buin[G.P][7] = g; G.day = (91 + d) > 365 ? 91 + d - 365 : 91 + d; t.push([ed, gradeFactor(G.P)]); }
-  });
-  for (var k = 1; k < t.length; k++) if (t[k][0] === t[k - 1][0]) maxStep = Math.max(maxStep, Math.abs(t[k][1] - t[k - 1][1]));
+  newGame('a', 'b', 'x', 13); var pp = G.buin[G.P], prev = null;
+  for (var y = 1; y <= 8; y++) for (var d = 0; d < 365; d++) {
+    G.year = y; G.day = (91 + d) > 365 ? 91 + d - 365 : 91 + d; if (G.day < 91) G.year = y + 1;
+    var v = matRemain(pp); if (prev != null) maxStep = Math.max(maxStep, Math.abs(v - prev)); prev = v;
+    if (y === 3 && d === 364) gEnd = v; if (y === 4 && d === 0) gStart = v;
+  }
 })();
-must(maxStep < 0.001, '学年補正の1日あたりの最大変化 ' + maxStep);
-// 中3→高1 の境目（別の編のあいだ）も連続
-newGame('a', 'b', 'x', 13); var pp = G.buin[G.P]; pp[7] = 3; G.day = 90; var gEnd = gradeFactor(G.P);
-startEdition('kou', pp, 'x', 0); G.day = 91; var gStart = gradeFactor(G.P);
-must(Math.abs(gEnd - gStart) < 0.002, '中3→高1 の学年補正が連続 ' + gEnd + ' → ' + gStart);
-log.push('学年補正の最大日次変化 ' + maxStep.toFixed(5) + '、中3→高1 ' + gEnd.toFixed(4) + '→' + gStart.toFixed(4));
+must(maxStep < 1.5, '成熟による能力の1日あたりの最大変化 ' + maxStep);
+must(Math.abs(gEnd - gStart) < 1.5, '中3→高1 の成熟が連続 ' + gEnd + ' → ' + gStart);
+log.push('成熟の最大日次変化 ' + maxStep.toFixed(3) + '、中3→高1 ' + gEnd.toFixed(1) + '→' + gStart.toFixed(1));
 
 // ---------- C. 県内の学校名 ----------
 function allowedSet(p, ed) {
@@ -171,7 +168,7 @@ must(mm['4,1,1'] > 1.03 && mm['4,1,-1'] < 0.97, '勝負師の早熟は強豪で�
 must(mm['2,3,-1'] > 1.05 && mm['2,3,1'] < 0.95, 'マイペースの晩成は弱小で伸び、強豪で伸びにくい');
 must(Math.abs(mm['0,2,1'] - 1) < 0.001 && Math.abs(mm['0,2,-1'] - 1) < 0.001, 'ふつう/普通は変わらない');
 // 実際に練習の伸びが変わる（同じ練習365日）
-function gain(mult) { var tot = 0; for (var r = 0; r < 60; r++) { newGame('a', 'b', 'x', 13); G.growMult = mult; var b = G.buin[G.P]; b[74] = 0; var s0 = b[11] + b[12] + b[13]; for (var d = 0; d < 300; d++) { var e = todaysEvent(); if (e) { G.entries['done' + e.id] = true; afterRace(); continue; } trainDay(trainPolicy()); } tot += (b[11] + b[12] + b[13]) - s0; } return tot / 60; }
+function gain(mult) { var tot = 0; for (var r = 0; r < 60; r++) { newGame('a', 'b', 'x', 13); G.growMult = mult; var b = G.buin[G.P]; for (var kk = 11; kk <= 13; kk++) b[kk] += matOff(b); b[74] = 0; var s0 = b[11] + b[12] + b[13]; for (var d = 0; d < 300; d++) { var e = todaysEvent(); if (e) { G.entries['done' + e.id] = true; afterRace(); continue; } trainDay(trainPolicy()); } tot += (b[11] + b[12] + b[13]) - s0; } return tot / 60; }
 var g1 = gain(1.0), gHi = gain(1.1), gLo = gain(0.9);
 must(gHi > g1 && g1 > gLo, '補正が練習の伸びに効く ' + gLo.toFixed(0) + '<' + g1.toFixed(0) + '<' + gHi.toFixed(0));
 log.push('練習の伸び(300日の能力合計): 補正0.9→' + gLo.toFixed(0) + ' / 1.0→' + g1.toFixed(0) + ' / 1.1→' + gHi.toFixed(0));
@@ -218,5 +215,5 @@ const mig = run(SRC, POLICY + `G = JSON.parse(__arg); var before = G.sched.filte
   var g=0; while(g++<400){ var e=todaysEvent(); if(e){ playRace(e); afterRace(); continue;} trainDay(trainPolicy()); }
   return { before: before, bad: bad, pastDone: pastDone, day: G.day, ver: G.ver };`, oldSave);
 console.log('旧セーブ移行:', JSON.stringify(mig));
-if (!(mig.bad === 0 && mig.ver === 6 && mig.before > 0 && mig.pastDone > 0)) fail('旧セーブ移行 ' + JSON.stringify(mig));
+if (!(mig.bad === 0 && mig.ver === 7 && mig.before > 0 && mig.pastDone > 0)) fail('旧セーブ移行 ' + JSON.stringify(mig));
 console.log(process.exitCode ? 'round10_test NG' : 'round10_test OK');

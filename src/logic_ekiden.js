@@ -7,7 +7,6 @@ function ekidenSecTime(i, sec, predict) {
   var sp = b[11] - kh, st = b[12] - kh, se = b[13] - kh;
   var berus = Math.floor(sec[0] + (500 - sp) * sec[1] + (500 - st) * sec[2] + (500 - se) * sec[3]);
   var berus2 = Math.floor(berus + (6 - Math.floor(b[25])) * sec[4] + (6 - Math.floor(b[26])) * sec[5] * 0.5);
-  berus2 = Math.floor(berus2 * gradeFactor(i));
   if (predict) return berus2;
   return sijiire(i, berus2, sec[7]);
 }

@@ -73,11 +73,20 @@ function eventLabel(e) {
 }
 // 旧バージョンのセーブ（ver<3）を現行仕様へ。日程（記録会の種目・2種目日）を作り直し、学校名の候補も県内の学校に入れ替える
 function migrateSave(g) {
-  if (g.ver >= 6) return g;
+  if (g.ver >= 7) return g;
   if (g.ver < 3 || g.ver == null) g = migrateSave3(g);
   if (g.ver < 4) g = migrateSave4(g);
   if (g.ver < 5) g = migrateSave5(g);
-  return migrateSave6(g);
+  if (g.ver < 6) g = migrateSave6(g);
+  return migrateSave7(g);
+}
+// Round 14（ver 7）: 学年補正（タイムの倍率）をやめ、中学・高校の選手は「未成熟の分」だけ能力を下げる方式に。
+//   中学・高校のセーブ：成長曲線のある選手から、いまの時点の未成熟分 D(t) を差し引く（旧・学年補正とほぼ同じだけタイムが遅い状態になり、そこから成熟で戻る）。
+//   大学・社会人のセーブ：学年補正はもう 1 だったので能力はそのまま（差し引き 0）。自己ベストなどの記録はそのまま。
+function migrateSave7(g) {
+  G = g; g.ver = 7;
+  ensureGrowAll();
+  return G;
 }
 // Round 13（ver 6）: 成長曲線を作り直した（ピークのあと衰える・タイプは傾向）。旧曲線の選手に新しい曲線を割り当てる（これまでの能力は変えない）
 function migrateSave6(g) {
@@ -133,7 +142,7 @@ function dayOrd(d) { return d >= 91 ? d - 91 : d + 274; }
 // ---------------- 新規ゲーム ----------------
 function newGame(sei, mei, school, prefId) {
   G = {
-    ver: 6, baseYear: 2027, jnc: {}, worldSel: {}, worldHist: [], recent: {}, ed: "chu", edYear: 1, year: 1, day: 91, N: 0, P: 0, buin: [null],
+    ver: 7, baseYear: 2027, jnc: {}, worldSel: {}, worldHist: [], recent: {}, ed: "chu", edYear: 1, year: 1, day: 91, N: 0, P: 0, buin: [null],
     kihon: [], coachKihon: [], teamName: school || "桜ヶ丘中", career: [],
     hist: [], reki: {}, kukanRec: {}, log: [], qual: {}, entries: {}, pref: {},
     coachPtr: 0, sched: [], pool: [], dai: null, ended: false, lastNY: 0, uid: 1,

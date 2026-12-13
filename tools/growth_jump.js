@@ -11,7 +11,7 @@ for (var rep = 0; rep < N; rep++) {
     var b = G.buin[G.P];
     var key = G.year + ':' + G.day;
     if (MS.indexOf(G.day) >= 0 && !seen[key] && G.year >= 1) { seen[key] = 1;
-      rec.push({ ed: G.ed, g: b[7], y: G.year, day: G.day, s: b[11] + b[12] + b[13], t15: Math.floor(trackBase('1500', b[11], b[12], b[13], b[11]) * gradeFactor(G.P)), t30: Math.floor(trackBase('3000', b[11], b[12], b[13], b[11]) * gradeFactor(G.P)) }); }
+      rec.push({ ed: G.ed, g: b[7], y: G.year, day: G.day, s: b[11] + b[12] + b[13], t15: Math.floor(trackBase('1500', b[11], b[12], b[13], b[11])), t30: Math.floor(trackBase('3000', b[11], b[12], b[13], b[11])) }); }
     if (G.ed === 'kou' && b[7] === 3 && G.day >= 152) break;
     var e = todaysEvent();
     if (e) { G.entries['done' + e.id] = true; afterRace(); continue; }

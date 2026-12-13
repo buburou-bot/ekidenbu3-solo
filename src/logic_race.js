@@ -400,7 +400,7 @@ function roadOurTime(i, r, sc, predict) {
     var berus = Math.floor(1390 + (500 - sp) * 0.2 + (500 - st) * 0.16 + (500 - se) * 0.2);
     berus2 = berus + (6 - Math.floor(b[25])) * 6 + (6 - Math.floor(b[26])) * 3;
   } else berus2 = Math.floor(3590 + (500 - sp) * 0.3 + (500 - st) * 0.45 + (500 - se) * 0.5);
-  berus2 = Math.floor(berus2 * sc * gradeFactor(i));
+  berus2 = Math.floor(berus2 * sc);
   if (predict) return berus2;
   return sijiire(i, berus2, r.type === "xc" ? 12 * sc : 21.1);
 }

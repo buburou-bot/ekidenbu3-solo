@@ -6,7 +6,7 @@ var PREF = [null,"北海道","青森","岩手","宮城","秋田","山形","福�
 var SAVE_KEY = "ekidenbu3_solo_slot";
 function $(id) { return document.getElementById(id); }
 function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
-function gradeSpan(v) { var g = hyokaOf(v); return '<span class="gr g-' + g + '">' + g + "</span>"; }
+function gradeSpan(v) { var g = hyokaOf(v); if (!g) return '<span class="gr g-none">－</span>'; return '<span class="gr g-' + g + '">' + g + "</span>"; }
 function bar(v, cap, max) { max = max || 500; return '<span class="bar"><i class="cap" style="width:' + Math.min(100, cap / max * 100) + '%"></i><i style="width:' + Math.max(0, Math.min(100, v / max * 100)) + '%"></i></span>'; }
 function condVal(b) { return (100 - b[21] - b[23]) / 2 - b[22] + 5; }
 function condBar(b) { var v = Math.max(0, Math.min(100, condVal(b))); var col = v > 60 ? "#2e8b57" : v > 35 ? "#d4a017" : "#c0392b"; return '<span class="bar"><i style="width:' + v + "%;background:" + col + '"></i></span> ' + Math.round(v); }
@@ -21,7 +21,7 @@ function me() { return G.buin[G.P]; }
 function rebName(r) { return menurot[r]; }
 
 // ---------------- 保存 ----------------
-function packSave() { return { ver: 6, G: G, uidSeq: uidSeq, at: new Date().toLocaleString("ja-JP") }; }
+function packSave() { return { ver: 7, G: G, uidSeq: uidSeq, at: new Date().toLocaleString("ja-JP") }; }
 function saveSlot(n) {
   if (UI.scr !== "game") return false;
   try { localStorage.setItem(SAVE_KEY + n, JSON.stringify(packSave())); return true; } catch (e) { alert("保存できませんでした：" + e); return false; }
@@ -35,7 +35,7 @@ function loadSlot(n) {
   if (!s) return;
   try {
     var d = JSON.parse(s); G = d.G; uidSeq = d.uidSeq || 1000; EK = null;
-    if (G.ver == null || G.ver < 6) migrateSave(G); else refreshWorldEvents();
+    if (G.ver == null || G.ver < 7) migrateSave(G); else refreshWorldEvents();
     ensureGrowAll();
     UI.scr = "game"; UI.tab = "main"; UI.race = null; UI.msgs = ["ロードしました（" + d.at + "）"]; render();
   } catch (e) { alert("ロードできませんでした：" + e); }

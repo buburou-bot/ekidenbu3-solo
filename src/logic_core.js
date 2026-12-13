@@ -88,9 +88,9 @@ function rezohantei(i, rebanda) {
           else if (b[16] < 400) b[16] += 5; else b[16] += 2;
         } else if (aert < 0.1) {
           var karita;
-          if (b[57] < 5) { karita = Math.floor(b[14] - b[11]); b[11] += karita / 100; }
-          else if (b[57] < 9) { karita = Math.floor(b[15] - b[12]); b[12] += karita / 100; }
-          else { karita = Math.floor(b[16] - b[13]); b[11] += karita / 100; } // 原作どおり(精神→スピに加算)
+          if (b[57] < 5) { karita = Math.floor(b[14] - b[11] - matOff(b)); b[11] += karita / 100; }
+          else if (b[57] < 9) { karita = Math.floor(b[15] - b[12] - matOff(b)); b[12] += karita / 100; }
+          else { karita = Math.floor(b[16] - b[13] - matOff(b)); b[11] += karita / 100; } // 原作どおり(精神→スピに加算)。Round 14: 差は「大人基準の能力」（未成熟の差し引き分を戻した値）と上限の差
         }
       }
     }
@@ -231,7 +231,7 @@ function jikohantei() {
 function tyouseiire() {
   for (var i = 1; i <= G.N; i++) {
     var b = G.buin[i], K = KH(i);
-    if (b[74]) ageDecline(b); // 年齢による衰え（社会人・曲線のある選手のみ）
+    if (b[74]) { matTick(b); ageDecline(b); } // 年齢による衰え（社会人・曲線のある選手のみ）
     if (b[14] > 500) b[14] = 500; if (b[15] > 500) b[15] = 500; if (b[16] > 500) b[16] = 500;
     if (b[11] > b[14]) b[11] = b[14]; if (b[12] > b[15]) b[12] = b[15]; if (b[13] > b[16]) b[13] = b[16];
     if (b[21] > 200) b[21] = 200; else if (b[21] < 0) b[21] = 0;

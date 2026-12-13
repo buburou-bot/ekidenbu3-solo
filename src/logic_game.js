@@ -2,10 +2,10 @@
 //  ゲーム進行（編・日程・大会）
 // =====================================================================
 var ED = {
-  chu: { name: "中学生編", short: "中学", years: 3, teammates: 10, ref: 1.10, gfRef: 1.10, gf: [1.25, 1.17, 1.10], gradeLabel: function (g) { return "中" + g; } },
-  kou: { name: "高校生編", short: "高校", years: 3, teammates: 10, ref: 1.025, gfRef: 1.025, gf: [1.06, 1.035, 1.015], gradeLabel: function (g) { return "高" + g; } },
-  dai: { name: "大学編", short: "大学", years: 4, teammates: 23, ref: 1.0, gf: [1, 1, 1, 1], gradeLabel: function (g) { return g + "年"; } },
-  sha: { name: "社会人編", short: "社会人", years: 8, teammates: 23, ref: 1.0, gf: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], gradeLabel: function (g) { return g + "年目"; } }
+  chu: { name: "中学生編", short: "中学", years: 3, teammates: 10, ref: 1.10, gradeLabel: function (g) { return "中" + g; } },
+  kou: { name: "高校生編", short: "高校", years: 3, teammates: 10, ref: 1.025, gradeLabel: function (g) { return "高" + g; } },
+  dai: { name: "大学編", short: "大学", years: 4, teammates: 23, ref: 1.0, gradeLabel: function (g) { return g + "年"; } },
+  sha: { name: "社会人編", short: "社会人", years: 8, teammates: 23, ref: 1.0, gradeLabel: function (g) { return g + "年目"; } }
 };
 var ED_ORDER = ["chu", "kou", "dai", "sha"];
 var DIST_LABEL = { "800": "800m", "1500": "1500m", "3000": "3000m", "5000": "5000m", "10000": "10000m", "half": "ハーフ" };
@@ -14,25 +14,9 @@ var IMAAKYO = { "800": 0.8, "1500": 1.5, "3000": 3, "5000": 5, "10000": 10, "hal
 var SEIKAKU = ["ふつう", "せっかち", "マイペース", "気分屋", "勝負師"]; // 原作は数値のみ表示（名称は推測で付与）
 var SEICHOU = [null, "早熟", "普通", "晩成"]; // 1早熟 2普通 3晩成（原作にはない。表示用。計算式には使わない）
 
-// 学年補正（中学・高校のみ。年齢とともにタイムが縮む分）。4月1日にいきなり段差がつかないよう、
-// 各学年の中ごろ（10月1日ごろ）にこれまでの学年別の値（gf）を置き、その間を日割りで滑らかにつなぐ。編の境目（中3→高1、高3→大1）も同じ曲線でつなぐ。
-var GF_ANCHOR = [[0.5, 1.25], [1.5, 1.17], [2.5, 1.10], [3.5, 1.06], [4.5, 1.035], [5.5, 1.015], [6.5, 1.0]];
+// Round 14: 学年補正（タイムに倍率をかける方式）は廃止。中学・高校の選手は能力そのものが「大人の基準」より低い（マイナスもあり）ところから始まり、
+// タイムはすべて原作と同じ式で出す。体の成熟による能力の上がり方は「成長曲線」の matTick（logic_game.js 後半）を参照。
 var ED_T0 = { chu: 0, kou: 3, dai: 6, sha: 10 };
-function gfAt(t) {
-  var A = GF_ANCHOR, n = A.length;
-  if (t <= A[0][0]) return A[0][1];
-  if (t >= A[n - 1][0]) return A[n - 1][1];
-  for (var k = 0; k < n - 1; k++) if (t <= A[k + 1][0]) return A[k][1] + (A[k + 1][1] - A[k][1]) * (t - A[k][0]) / (A[k + 1][0] - A[k][0]);
-  return 1;
-}
-function gradeFactor(i) {
-  if (G.ed !== "chu" && G.ed !== "kou") return 1;
-  var b = G.buin[i], g = Math.max(1, Math.min(ED[G.ed].years, b[7]));
-  var f = gfAt(ED_T0[G.ed] + (g - 1) + Math.min(1, dayOrd(G.day) / 365));
-  // Round 13: 学年補正（体ができあがっていない分の遅さ）は、体の成熟が早い選手（ピークの早い成長曲線）ほど小さい
-  var c = b[74]; if (c && c.P) f = 1 + (f - 1) * clampN((c.P - 3.5) / 4.5, 0, 1);
-  return f;
-}
 // 編ごとの種目（記録会・自己ベスト表・歴代記録）。中学は800/1500/3000、高校は800/1500/5000（10000m・ハーフは出ない）
 var ED_DISTS = { chu: ["800", "1500", "3000"], kou: ["800", "1500", "5000"], dai: ["800", "1500", "5000", "10000", "half"], sha: ["800", "1500", "5000", "10000", "half"] };
 function nameOf(i) { var b = G.buin[i]; return b[1] + " " + b[2]; }
@@ -58,7 +42,6 @@ function karihiroOf(b, withCond) {
 function trackTime(i, dist, withCond, predictOnly) {
   var b = G.buin[i], kh = karihiroOf(b, withCond);
   var berus2 = trackBase(dist, b[11] - kh, b[12] - kh, b[13] - kh, b[11]);
-  berus2 = Math.floor(berus2 * gradeFactor(i));
   if (predictOnly) return berus2;
   return sijiire(i, berus2, IMAAKYO[dist]);
 }
@@ -86,7 +69,8 @@ function hidukeire(d) {
 // ゲーム内の年（1年目＝2027年度）を実際の西暦に。世界陸上・五輪の開催年を実際のカレンダーに合わせるため（Round 11）
 function realYear(y) { return ((typeof G !== "undefined" && G && G.baseYear) || 2027) + y - 1; }
 function yearStr(y) { return realYear(y) + "年"; }
-function hyokaOf(v) { var x = 7 - Math.floor((v - 231) / 60); if (x < 1) x = 1; if (x > 37) x = 37; return hyoka[x]; }
+// Round 14: G未満（能力がマイナス）は評価なし（""）。0以上でG、あとは原作どおり
+function hyokaOf(v) { if (v < 0) return ""; var x = 7 - Math.floor((v - 231) / 60); if (x < 1) x = 1; if (x > 37) x = 37; return hyoka[x]; }
 
 // ---------------- 駅伝コース（原作 kukajo 形式: [基準秒, スピ係数, スタ係数, 精神係数, 上り, 下り, 相手強さ列, km, 貢献基準]） --
 function mkSec(km, up, down, type) {
@@ -94,11 +78,14 @@ function mkSec(km, up, down, type) {
   var r2 = function (x) { return Math.round(x * 100) / 100; };
   return [base, r2(0.12 + 0.011 * km), r2(0.02 * km), r2(0.021 * km - 0.01), up, down, type, km, Math.round(base * 1.11)];
 }
+// Round 14: 中学・高校の短い区間（10km 未満）は、スピ係数を距離に比例させる（0.023×km。10km でこれまでの式と一致）。
+// 能力がマイナスから始まる中高生では、従来の係数（0.12＋0.011×km）だと 3km 区間がトラックの 3000m より 1分以上遅くなるため。式の形（原作 kukajo 形式）は同じ
+function mkSecJ(km, up, down, type) { var s = mkSec(km, up, down, type); if (km < 10) s[1] = Math.round(0.023 * km * 100) / 100; return s; }
 var EKIDEN = {
-  chu_ken: { name: "県中学駅伝", prefLevel: true, lvl: 0.06, spread: 0.14, slot: 8, target: 3, qualTop: 1, next: "chu_zen", aceLeg: 0, secs: [mkSec(3, 0, 0, 3), mkSec(3, 1, 0, 7), mkSec(3, 0, 1, 11), mkSec(3, 0, 0, 6), mkSec(3, 1, 1, 12), mkSec(3, 0, 0, 8)] },
-  chu_zen: { name: "全国中学駅伝", national: true, lvl: 0.0, spread: 0.04, slot: 12, target: 8, needQual: true, aceLeg: 0, secs: [mkSec(3, 1, 0, 3), mkSec(3, 1, 1, 7), mkSec(3, 1, 1, 11), mkSec(3, 1, 1, 6), mkSec(3, 1, 1, 12), mkSec(3, 1, 1, 8)] },
-  kou_ken: { name: "県高校駅伝", prefLevel: true, lvl: 0.04, spread: 0.12, slot: 8, target: 3, qualTop: 1, next: "kou_zen", secs: [mkSec(10, 1, 0, 1), mkSec(3, 0, 0, 5), mkSec(8.1075, 1, 1, 6), mkSec(8.0875, 1, 0, 8), mkSec(3, 0, 1, 12), mkSec(5, 0, 1, 2), mkSec(5, 0, 0, 14)] },
-  kou_zen: { name: "全国高校駅伝", national: true, lvl: 0.0, spread: 0.04, slot: 12, target: 8, needQual: true, secs: [mkSec(10, 2, 0, 1), mkSec(3, 0, 0, 5), mkSec(8.1075, 1, 2, 6), mkSec(8.0875, 2, 1, 8), mkSec(3, 0, 1, 12), mkSec(5, 0, 2, 2), mkSec(5, 0, 1, 14)] },
+  chu_ken: { name: "県中学駅伝", prefLevel: true, lvl: 0.06, spread: 0.14, slot: 8, target: 3, qualTop: 1, next: "chu_zen", aceLeg: 0, secs: [mkSecJ(3, 0, 0, 3), mkSecJ(3, 1, 0, 7), mkSecJ(3, 0, 1, 11), mkSecJ(3, 0, 0, 6), mkSecJ(3, 1, 1, 12), mkSecJ(3, 0, 0, 8)] },
+  chu_zen: { name: "全国中学駅伝", national: true, lvl: 0.0, spread: 0.04, slot: 12, target: 8, needQual: true, aceLeg: 0, secs: [mkSecJ(3, 1, 0, 3), mkSecJ(3, 1, 1, 7), mkSecJ(3, 1, 1, 11), mkSecJ(3, 1, 1, 6), mkSecJ(3, 1, 1, 12), mkSecJ(3, 1, 1, 8)] },
+  kou_ken: { name: "県高校駅伝", prefLevel: true, lvl: 0.04, spread: 0.12, slot: 8, target: 3, qualTop: 1, next: "kou_zen", secs: [mkSecJ(10, 1, 0, 1), mkSecJ(3, 0, 0, 5), mkSecJ(8.1075, 1, 1, 6), mkSecJ(8.0875, 1, 0, 8), mkSecJ(3, 0, 1, 12), mkSecJ(5, 0, 1, 2), mkSecJ(5, 0, 0, 14)] },
+  kou_zen: { name: "全国高校駅伝", national: true, lvl: 0.0, spread: 0.04, slot: 12, target: 8, needQual: true, secs: [mkSecJ(10, 2, 0, 1), mkSecJ(3, 0, 0, 5), mkSecJ(8.1075, 1, 2, 6), mkSecJ(8.0875, 2, 1, 8), mkSecJ(3, 0, 1, 12), mkSecJ(5, 0, 2, 2), mkSecJ(5, 0, 1, 14)] },
   sha_east: { name: "東日本実業団駅伝", lvl: 0.02, spread: 0.06, slot: 8, target: 8, qualTop: 12, next: "sha_ny", secs: [mkSec(12.2, 1, 0, 1), mkSec(13.6, 0, 1, 4), mkSec(15.6, 2, 1, 6), mkSec(7.6, 0, 0, 5), mkSec(15.8, 1, 2, 9), mkSec(8.4, 0, 0, 12), mkSec(13.0, 1, 1, 14)] },
   sha_ny: { name: "ニューイヤー駅伝", lvl: 0.0, spread: 0.02, slot: 12, target: 8, needQual: true, secs: [mkSec(12.3, 1, 0, 1), mkSec(21.9, 3, 2, 10), mkSec(15.3, 1, 1, 6), mkSec(7.6, 0, 0, 5), mkSec(15.9, 5, 2, 9), mkSec(11.4, 1, 3, 12), mkSec(15.6, 1, 1, 14)] }
 };
@@ -287,7 +274,7 @@ function heightNow(b) {
   if (typ === 1) f = fEarly(t);
   else if (typ === 2) f = fNormal(t);
   else {
-    var fa = Math.max(0, Math.min(1, (statSum(b) - (b[68] || 0)) / 200));
+    var fa = Math.max(0, Math.min(1, (statSum(b) + 3 * matOff(b) - (b[68] || 0)) / 200)); // 成熟前の差し引き分は除いて「練習で伸びた分」で見る
     var fl = fLateTime(t);
     f = Math.max(fl, 0.85 * fa + 0.15 * fl);
   }
@@ -322,6 +309,7 @@ function initGrow(b, ed, grade, migrate) {
   b[69] = 18.2 + R() * 2.0;
   b[73] = (G && G.year != null) ? G.year - yOff : 1 - yOff; // 0や負もあり（中2・中3で入部したチームメイト）
   if (migrate) migrateCurve(b);
+  ensureMaturity(b, migrate && G && G.ed !== "chu" && G.ed !== "kou"); // Round 14: 未成熟の分だけ能力を下げて始める
   applyBody(b);
 }
 // =====================================================================
@@ -378,7 +366,13 @@ function rollCurve(typ, t0) {
   c.dr = 80 + R() * 20; // 衰えの速さ（能力値/年・各種目）。大学以降は同じ能力でも記録が出やすいので、ピーク後はしっかり落とす
   return c;
 }
-function assignCurve(b, typ, t0) { b[74] = rollCurve(typ || b[65] || 2, t0); return b[74]; }
+function assignCurve(b, typ, t0) { // 曲線を引き直す（未成熟の差し引きも新しい曲線で付け直す）
+  var mo = matOff(b), had = b[74] && b[74].mo != null;
+  for (var k = 11; k <= 13; k++) b[k] += mo;
+  b[74] = rollCurve(typ || b[65] || 2, t0);
+  if (had) ensureMaturity(b);
+  return b[74];
+}
 function curveGain(b) { // いまの練習の伸びの倍率（曲線のない選手は 1）
   var c = b && b[74]; if (!c) return 1;
   return curveAt(c, curveYears(b));
@@ -398,7 +392,39 @@ function ageDecline(b) { // ピークのあと（dp）から少しずつ落ち�
   if (t > 17.5) d += 5 * Math.min(1, (t - 17.5) / 1.0);
   if (d <= 0) return;
   d /= 365;
-  for (var k = 11; k <= 13; k++) if (b[k] > 0) b[k] -= d;
+  var mo = matOff(b);
+  for (var k = 11; k <= 13; k++) if (b[k] + mo > 0) b[k] -= d; // 大人基準で0を下回るほどは落とさない（従来の b[k]>0 と同じ意味）
+}
+// ---------------- Round 14: 体の成熟（学年補正の代わり） ----------------
+// 中学・高校で作った選手（成長曲線あり）は、作成時に「未成熟の分」D(t) = D0 × R(t/σ) だけ能力（スピ・スタ・精神）を下げる。
+// D(t) は年とともに 0 に向かって減り、減った分を毎日そのまま能力に足す（matTick）。タイムの式は原作のまま。
+//   D0 = 700 前後（中1の4/1時点。能力35前後の中1が 1500m 5分前後になる値。個人差 ±45）。R は旧・学年補正と同じ減り方（中1:1 → 中3:約0.4 → 高3:約0.06 → 0）。
+//   σ はピークの時期 P が早いほど小さい（早熟傾向の選手ほど早く体ができあがる）。上限（b[14..16]）は大人基準のまま。
+var MAT_D0 = 700;
+var MAT_R = [[0, 1], [1, 0.80], [2, 0.52], [3, 0.31], [4, 0.18], [5, 0.09], [6, 0.035], [7, 0]];
+function matR(x) {
+  var A = MAT_R, n = A.length;
+  if (x <= 0) return 1;
+  if (x >= A[n - 1][0]) return 0;
+  for (var k = 0; k < n - 1; k++) if (x <= A[k + 1][0]) return A[k][1] + (A[k + 1][1] - A[k][1]) * (x - A[k][0]) / (A[k + 1][0] - A[k][0]);
+  return 0;
+}
+function matSigma(P) { return clampN(0.35 + 0.085 * (P || 7), 0.65, 1.45); }
+function matRemain(b) { var c = b && b[74]; if (!c || c.D0 == null) return 0; return c.D0 * matR(curveYears(b) / c.ms); }
+function matOff(b) { var c = b && b[74]; return (c && c.mo) || 0; } // いま能力から差し引かれている未成熟の分
+function ensureMaturity(b, noOffset) {
+  var c = b && b[74]; if (!c || c.mo != null) return;
+  if (c.D0 == null) { c.D0 = noOffset ? MAT_D0 : clampN(MAT_D0 + 45 * rnorm(), 600, 820); c.ms = matSigma(c.P); } // 中1の時点の体のでき方には個人差（1500m で ±15秒ほど）
+  var off = noOffset ? 0 : matRemain(b);
+  for (var k = 11; k <= 13; k++) b[k] -= off;
+  c.mo = off;
+}
+function matTick(b) {
+  var c = b && b[74]; if (!c || c.mo == null || c.mo <= 0) return;
+  var off = Math.min(c.mo, matRemain(b)), d = c.mo - off;
+  if (d <= 0) return;
+  for (var k = 11; k <= 13; k++) b[k] += d;
+  c.mo = off;
 }
 // ヒント（数値は出さない）：急成長が始まった／伸び悩み／衰え。選手本人にだけ、1回ずつ
 function growthTick() {
@@ -422,7 +448,7 @@ function ensureGrowAll() {
   for (var i = 1; i <= G.N; i++) {
     var b = G.buin[i];
     if (!b) continue;
-    if (b[66]) { applyBody(b); if (b[65] && (!b[74] || b[74].v !== 2)) migrateCurve(b); continue; }
+    if (b[66]) { applyBody(b); if (b[65] && (!b[74] || b[74].v !== 2)) migrateCurve(b); ensureMaturity(b, G.ed !== "chu" && G.ed !== "kou"); continue; }
     if (i === G.P || G.ed === "chu" || G.ed === "kou") initGrow(b, G.ed, b[7], true);
   }
 }
