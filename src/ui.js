@@ -13,13 +13,15 @@ function condBar(b) { var v = Math.max(0, Math.min(100, condVal(b))); var col = 
 function kegaSpan(b) { var k = kegaaru[Math.max(0, Math.min(7, Math.floor(b[18] / 30)))]; return '<span style="font-weight:bold;color:#' + ("000000" + kegairo[Math.max(0, Math.min(7, Math.floor(b[18] / 30)))].toString(16)).slice(-6) + '">' + k + "</span>"; }
 function dateStr() { return yearStr(G.year) + hidukeire(G.day); }
 function pbStr(b, d) { var ix = PB_IDX[d]; var t = b[ix[0]]; if (d === "half") return t >= 35999 ? "--" : roadire(t); return t >= 599999 ? "--" : trackire(t); }
-function edDists() { return { chu: ["800", "1500", "3000", "5000"], kou: ["800", "1500", "5000", "10000", "half"], dai: ["800", "1500", "5000", "10000", "half"], sha: ["800", "1500", "5000", "10000", "half"] }[G.ed]; }
-function allDists() { return ["800", "1500", "3000", "5000", "10000", "half"]; }
+function edDists() { return { chu: ["800", "1500", "3000"], kou: ["800", "1500", "5000"], dai: ["800", "1500", "5000", "10000", "half"], sha: ["800", "1500", "5000", "10000", "half"] }[G.ed]; }
+function allDists() { // 中学・高校は10000m・ハーフを表示しない（出場しない種目）
+  return G.ed === "chu" ? ["800", "1500", "3000"] : G.ed === "kou" ? ["800", "1500", "3000", "5000"] : ["800", "1500", "3000", "5000", "10000", "half"];
+}
 function me() { return G.buin[G.P]; }
 function rebName(r) { return menurot[r]; }
 
 // ---------------- 保存 ----------------
-function packSave() { return { ver: 2, G: G, uidSeq: uidSeq, at: new Date().toLocaleString("ja-JP") }; }
+function packSave() { return { ver: 3, G: G, uidSeq: uidSeq, at: new Date().toLocaleString("ja-JP") }; }
 function saveSlot(n) {
   if (UI.scr !== "game") return false;
   try { localStorage.setItem(SAVE_KEY + n, JSON.stringify(packSave())); return true; } catch (e) { alert("保存できませんでした：" + e); return false; }
@@ -33,6 +35,7 @@ function loadSlot(n) {
   if (!s) return;
   try {
     var d = JSON.parse(s); G = d.G; uidSeq = d.uidSeq || 1000; EK = null;
+    if (G.ver == null || G.ver < 3) migrateSave(G);
     ensureGrowAll();
     UI.scr = "game"; UI.tab = "main"; UI.race = null; UI.msgs = ["ロードしました（" + d.at + "）"]; render();
   } catch (e) { alert("ロードできませんでした：" + e); }
@@ -212,7 +215,7 @@ function viewTeam() {
 }
 // ---------------- スケジュール ----------------
 function viewSched() {
-  var h = '<div class="card"><h3>' + ED[G.ed].name + "　今年度の日程</h3><p class=\"small\">記録会・クロカン/ハーフは出場する／しないを選べます（自分のみ）。予選会のある大会は出場権が必要です。</p><table><tr><th>日付</th><th>大会</th><th>状態</th></tr>";
+  var h = '<div class="card"><h3>' + ED[G.ed].name + "　今年度の日程</h3><p class=\"small\">記録会・クロカン" + (G.ed === "chu" || G.ed === "kou" ? "" : "/ハーフ") + "は出場する／しないを選べます（自分のみ）。予選会のある大会は出場権が必要です。</p><table><tr><th>日付</th><th>大会</th><th>状態</th></tr>";
   var cur = dayOrd(G.day);
   G.sched.forEach(function (e) {
     var past = dayOrd(e.day) < cur || G.entries["done" + e.id];
@@ -330,20 +333,45 @@ function viewRace() {
 function shijiSel() {
   return 'レース指示 <select onchange="me()[31]=+this.value">' + [0, 1, 2, 3].map(function (k) { return '<option value="' + k + '"' + (me()[31] == k ? " selected" : "") + ">" + sijimoji[k] + "</option>"; }).join("") + "</select>";
 }
-// 記録会
+// 記録会（1日に1〜2種目。2種目に出る場合、1種目目の疲労が2種目目に残る）
+function kdPick(r) { // 今日の自分の出場種目（初期値は全種目）
+  if (!r.pick) r.pick = kirokuDists(r.e).slice();
+  return r.pick;
+}
+function toggleKd(d) {
+  var p = kdPick(UI.race), k = p.indexOf(d);
+  if (k >= 0) p.splice(k, 1); else p.push(d);
+  render();
+}
+function kirokuGo(enter) {
+  var r = UI.race, pick = enter ? kdPick(r).slice() : [];
+  G.entries["ent" + r.e.id] = enter && pick.length > 0;
+  if (enter && pick.length) G.entries["kd" + r.e.id] = pick;
+  r.res = runKirokukai(r.e, pick); r.stage = "res"; render();
+}
 function raceKiroku(r) {
-  var e = r.e, b = me();
+  var e = r.e, b = me(), dl = kirokuDists(e);
   if (r.stage === "pre") {
-    return '<div class="card"><h3>記録会　' + DIST_LABEL[e.dist] + "</h3>" + playerCard(G.P) +
-      "<p>自己ベスト：" + pbStr(b, e.dist) + "</p><p>" + shijiSel() + "</p>" +
-      (b[18] > 119 ? '<p class="ev">ケガ中です。無理をするとケガが悪化することがあります。</p>' : "") +
-      '<button class="b" onclick="G.entries[\'ent' + e.id + '\']=true;UI.race.res=runKirokukai(UI.race.e);UI.race.stage=\'res\';render()">出場する</button>' +
-      '<button class="b sec" onclick="G.entries[\'ent' + e.id + '\']=false;UI.race.res=runKirokukai(UI.race.e);UI.race.stage=\'res\';render()">見学（欠場）</button></div>';
+    var pick = kdPick(r);
+    var h = '<div class="card"><h3>記録会　' + dl.map(function (d) { return DIST_LABEL[d]; }).join("＋") + "</h3>" + playerCard(G.P);
+    if (dl.length > 1) {
+      h += "<p>この日は2種目あります。出場する種目を選べます。</p>";
+      dl.forEach(function (d) { h += '<p><label><input type="checkbox" ' + (pick.indexOf(d) >= 0 ? "checked " : "") + 'onchange="toggleKd(\'' + d + '\')"> ' + DIST_LABEL[d] + '　<span class="small">自己ベスト ' + pbStr(b, d) + "</span></label></p>"; });
+      if (pick.length > 1) h += '<p class="small">両方に出ると、1種目目の疲労が2種目目に残ります。</p>';
+    } else h += "<p>自己ベスト：" + pbStr(b, dl[0]) + "</p>";
+    h += "<p>" + shijiSel() + "</p>" + (b[18] > 119 ? '<p class="ev">ケガ中です。無理をするとケガが悪化することがあります。</p>' : "") +
+      '<button class="b" onclick="kirokuGo(true)">出場する</button>' +
+      '<button class="b sec" onclick="kirokuGo(false)">見学（欠場）</button></div>';
+    return h;
   }
-  var res = r.res, rows = UI.kiroSort ? res.sorted : res.rows;
-  var h = '<div class="card"><h3>' + esc(res.title) + ' 結果</h3><button class="b sec" onclick="UI.kiroSort=1-UI.kiroSort;render()">' + (UI.kiroSort ? "部員順にする" : "記録順にする") + "</button><table><tr><th>順</th><th>名前</th><th>学年</th><th>記録</th><th></th></tr>";
-  rows.forEach(function (x) { h += '<tr class="' + (x.me ? "me" : "") + '"><td class="n">' + x.rank + "</td><td>" + esc(x.name) + "</td><td>" + x.gr + "</td><td>" + x.s + "</td><td>" + (x.pb ? '<span class="ev">自己新</span>' : "") + "</td></tr>"; });
-  return h + '</table><p><button class="b" onclick="finishRace()">練習にもどる</button></p></div>';
+  var res = r.res, evs = res.events || [res], h2 = "";
+  evs.forEach(function (ev, k) {
+    var rows = UI.kiroSort ? ev.sorted : ev.rows;
+    h2 += '<div class="card"><h3>' + esc(ev.title || res.title) + ' 結果</h3>' + (k === 0 ? '<button class="b sec" onclick="UI.kiroSort=1-UI.kiroSort;render()">' + (UI.kiroSort ? "部員順にする" : "記録順にする") + "</button>" : "") + "<table><tr><th>順</th><th>名前</th><th>学年</th><th>記録</th><th></th></tr>";
+    rows.forEach(function (x) { h2 += '<tr class="' + (x.me ? "me" : "") + '"><td class="n">' + x.rank + "</td><td>" + esc(x.name) + "</td><td>" + x.gr + "</td><td>" + x.s + "</td><td>" + (x.pb ? '<span class="ev">自己新</span>' : "") + "</td></tr>"; });
+    h2 += "</table>" + (k === evs.length - 1 ? '<p><button class="b" onclick="finishRace()">練習にもどる</button></p>' : "") + "</div>";
+  });
+  return h2;
 }
 // 個人戦（800/1500など予選のある種目は 予選 → 決勝 を1ラウンドずつ、レース指示を選んで走る）
 function meetEnter(d) { // d: 種目 または 種目の配列（最大 maxEv）
@@ -531,27 +559,30 @@ function raceEkidenSecTable(k) {
 // ---------------- 卒業・エンディング ----------------
 function viewGraduate() {
   var nx = G.pendingEdition, b = me();
+  if (!G.offers || !G.offers.length || !G.offers[0].ed) G.offers = genOffers(nx);
   var h = '<div class="wrap"><div class="card"><h3>' + ED[G.ed].name + " 卒業！</h3>" + msgHtml() + playerCard(G.P);
   h += '<p class="small">自己ベスト：' + allDists().map(function (d) { return DIST_LABEL[d] + " " + pbStr(b, d); }).join("　") + "</p>";
   h += "<p>次は <b>" + ED[nx].name + "</b>。" + (nx === "dai" ? "（原作の大学編：24人の駅伝部、1部リーグの年間ポイントを争います）" : nx === "sha" ? "（実業団24人体制。東日本実業団駅伝 → ニューイヤー駅伝を目指します）" : "（チームメイト10人）") + "</p>";
-  var offers = G.offers || [], sel = UI.offerSel >= 0 && UI.offerSel < offers.length ? UI.offerSel : -1;
-  if (nx === "kou" && offers.length) {
-    h += '<p class="ev">中学時代の活躍が評価され、他県の強豪高校からスカウトが届きました！</p>';
-    h += '<p><label><input type="radio" name="offer" ' + (sel < 0 ? "checked " : "") + 'onchange="UI.offerSel=-1;render()"> 地元（' + esc(prefName(G.prefId)) + "）の高校に進学する</label></p>";
-    offers.forEach(function (o, k) {
-      h += '<p><label><input type="radio" name="offer" ' + (sel === k ? "checked " : "") + 'onchange="UI.offerSel=' + k + ';render()"> <b>' + esc(prefName(o.pref)) + "</b>・" + esc(o.school) + "高　<span class=\"small\">（全国高校駅伝2025 都道府県代表 " + o.rank + "位の県。チームメイトが強めです" + "／" + esc(prefName(o.pref)) + "の高校レベルで戦うことになります）</span></label></p>";
-    });
-  }
-  if (sel >= 0) h += "<p>進学する高校：<b>" + esc(offers[sel].school) + "高</b>（" + esc(prefName(offers[sel].pref)) + "）</p>";
-  else h += '<p>' + (nx === "kou" ? "進学する高校" : nx === "dai" ? "進学する大学" : "入社するチーム") + '：<input type="text" id="nteam" value="' + esc(defaultTeamName(nx)) + '" size="14"></p>';
+  var offers = G.offers || [], sel = UI.offerSel >= 0 && UI.offerSel < offers.length ? UI.offerSel : defaultOfferIdx(offers);
+  var nsc = offers.filter(function (o) { return o.kind === "scout"; }).length;
+  var what = nx === "kou" ? "進学する高校" : nx === "dai" ? "進学する大学・チーム" : "入社するチーム";
+  h += '<p class="ev">' + (nsc ? "これまでの実績が評価され、" + nsc + "件のスカウトが届きました！" : "スカウトは届きませんでした。自分で進路を選びます。") + "</p>";
+  h += "<p>" + what + "を選んでください。自分から入れる道もいつでも選べます。</p>";
+  offers.forEach(function (o, k) {
+    var tag = o.kind === "scout" ? '<span class="ev">スカウト</span> ' : '<span class="small">自分で選ぶ</span> ';
+    h += '<div class="card" style="margin:6px 0"><label><input type="radio" name="offer" ' + (sel === k ? "checked " : "") + 'onchange="UI.offerSel=' + k + ';render()"> ' + tag + "<b>" + esc(o.school) + "</b>　" + esc(o.label ? "（" + o.label + "）" : "") +
+      '<br><span class="small">' + (nx === "sha" ? "" : esc(prefName(o.pref)) + "　") + esc(o.blurb) + (o.noEkiden ? "（駅伝には出ません）" : "") + (o.kind === "scout" && nx === "kou" && o.pref !== G.prefId ? "（" + esc(prefName(o.pref)) + "の高校へ移ります）" : "") + "</span>" +
+      (o.hint ? '<br><span class="small" style="color:#a60">' + esc(o.hint) + "</span>" : "") + "</label></div>";
+  });
+  h += '<p>選んだ進路：<b>' + esc(offers[sel].school) + "</b></p>";
   h += '<button class="b" onclick="doProceed()">' + ED[nx].name + "へ</button></div></div>";
   return h;
 }
 function doProceed() {
-  var nx = G.pendingEdition, sel = (G.offers && UI.offerSel >= 0 && UI.offerSel < G.offers.length) ? UI.offerSel : -1;
-  var nm = sel >= 0 ? G.offers[sel].school + "高" : ($("nteam").value.trim() || defaultTeamName(nx));
-  proceedEdition(nm, sel); UI.offerSel = -1;
-  UI.msgs = [(nx === "kou" ? prefName(G.prefId) + "の " : "") + nm + " に" + (nx === "sha" ? "入社" : "入学") + "しました！　" + ED[nx].name + "スタート"];
+  var nx = G.pendingEdition, offs = G.offers || [], sel = (UI.offerSel >= 0 && UI.offerSel < offs.length) ? UI.offerSel : defaultOfferIdx(offs);
+  var pick = offs[sel], nm = pick.school;
+  proceedEdition(null, sel); UI.offerSel = -1;
+  UI.msgs = [(nx === "kou" ? prefName(G.prefId) + "の " : "") + nm + " に" + (nx === "sha" ? "入社" : nx === "dai" && pick.kind === "open" && pick.tier === "club" ? "加入" : "入学") + "しました！　" + ED[nx].name + "スタート" + (G.noEkiden ? "（駅伝には出ません）" : "")];
   UI.tab = "main"; UI.menu = { type: "rote" }; autosave(); UI.scrollTop = true; render();
 }
 function viewEnding() {

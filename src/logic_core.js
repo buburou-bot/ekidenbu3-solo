@@ -17,6 +17,9 @@ function KH(i) { // その部員に適用される「各種設定」(原作 kiho
   return (i === G.P) ? G.kihon : G.coachKihon;
 }
 
+// 隠し補正：進学先の環境（強豪／少人数）と、本人の性格・成長タイプの相性で、自分の練習の伸びが数％変わる（growthMult は logic_ekiden.js）
+function growMultOf(i) { return (i === G.P && G.growMult) ? G.growMult : 1; }
+
 // ---------------- 練習（原作 frame15 itigun / nigun） ----------------
 function itigun(i, rebanda) {
   var b = G.buin[i];
@@ -24,7 +27,7 @@ function itigun(i, rebanda) {
   berut = Math.floor(((rebanda - 1) % 4 * 100 + 280 - b[st]) / 5);
   var berut2 = berut < 0 ? 0 : (berut > 60 ? 60 : berut);
   if (b[57] == 0) berut2 = Math.floor(berut2 / 3);
-  b[st] = b[st] + berut2 / 100;
+  b[st] = b[st] + berut2 * growMultOf(i) / 100;
   if (b[18] < 60) {
     if (R() < 0.05) {
       if (b[st] < 400) b[st] = b[st] + berut2 * 6 / 100;
@@ -47,7 +50,7 @@ function nigun(i, rebanda) {
   berut = Math.floor(((rebanda - 1) % 4 * 100 + 180 - b[st]) / 5);
   var berut2 = berut < 0 ? 0 : (berut > 60 ? 60 : berut);
   if (b[57] == 0) berut2 = Math.floor(berut2 / 3);
-  b[st] = b[st] + berut2 / 100;
+  b[st] = b[st] + berut2 * growMultOf(i) / 100;
   if (b[18] < 60) {
     if (R() < 0.05) { b[st] = b[st] + berut2 * 2 / 100; b[18] += 5; }
   }

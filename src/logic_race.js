@@ -4,26 +4,36 @@
 function setShiji() { for (var i = 1; i <= G.N; i++) G.buin[i][32] = G.buin[i][31]; } // 原作: buin[32] = buin[31]
 
 // ---------------- 記録会（原作 frame95〜110） ----------------
-function runKirokukai(e) {
+// 記録会は1日に1〜2種目（e.dists）。2種目目は、1種目目で溜まった疲労・調子がそのまま持ち越される（sijiire が疲労を加えるため、公式大会の2種目出場と同じ）。
+// pd: 自分が走る種目（省略時は G.entries["kd"+id]、それもなければ全種目。欠場なら空）。チームメイトは、ケガ人と、1種目目で疲れ切った人を除いて全種目に出る。
+function runKirokukai(e, pd) {
   setShiji();
-  var res = [];
-  for (var i = 1; i <= G.N; i++) {
-    var b = G.buin[i], derenai = false;
-    if (i === G.P) derenai = !isEntered(e) || (G.kihon[14] == 1 && b[18] > 119);
-    else derenai = b[18] > 119; // 監督: ケガ人は欠場
-    var row = { i: i, name: nameOf(i), gr: ED[G.ed].gradeLabel(b[7]), me: i === G.P, t: 599999, s: "---", pb: false };
-    if (!derenai) {
-      var t = trackTime(i, e.dist, false);
-      row.t = t; row.s = fmtTime(e.dist, t);
-      if (setPB(i, e.dist, t)) { row.pb = true; b[22] -= 3; b[22] -= 3; rekidaiAdd(i, e.dist, t); } // 原作: 自己新で調子-3、歴代入りでさらに-3
-      addHist(i, "記録会　" + DIST_LABEL[e.dist], row.s, row.pb ? "自己新" : "");
+  var dl = kirokuDists(e), mine;
+  if (pd != null) mine = normDists(pd);
+  else if (!isEntered(e)) mine = [];
+  else mine = G.entries["kd" + e.id] || dl;
+  var events = [];
+  dl.forEach(function (dist, k) {
+    var res = [];
+    for (var i = 1; i <= G.N; i++) {
+      var b = G.buin[i], derenai = false;
+      if (i === G.P) derenai = mine.indexOf(dist) < 0 || (G.kihon[14] == 1 && b[18] > 119) || (k > 0 && b[18] > 179);
+      else derenai = b[18] > 119 || (k > 0 && b[21] > 70); // 監督: ケガ人は欠場。2種目目は疲労が大きい部員を外す
+      var row = { i: i, name: nameOf(i), gr: ED[G.ed].gradeLabel(b[7]), me: i === G.P, t: 599999, s: "---", pb: false };
+      if (!derenai) {
+        var tt = trackTime(i, dist, false);
+        row.t = tt; row.s = fmtTime(dist, tt);
+        if (setPB(i, dist, tt)) { row.pb = true; b[22] -= 3; b[22] -= 3; rekidaiAdd(i, dist, tt); } // 原作: 自己新で調子-3、歴代入りでさらに-3
+        addHist(i, "記録会　" + DIST_LABEL[dist], row.s, row.pb ? "自己新" : "");
+      }
+      res.push(row);
     }
-    res.push(row);
-  }
+    var sorted = res.slice().sort(function (a, b) { return a.t - b.t; });
+    sorted.forEach(function (r, q) { r.rank = r.t < 599999 ? q + 1 : "-"; });
+    events.push({ dist: dist, title: "記録会　　　" + DIST_LABEL[dist], rows: res, sorted: sorted });
+  });
   G.entries["done" + e.id] = true;
-  var sorted = res.slice().sort(function (a, b) { return a.t - b.t; });
-  sorted.forEach(function (r, k) { r.rank = r.t < 599999 ? k + 1 : "-"; });
-  return { kind: "kiroku", title: "記録会　　　" + DIST_LABEL[e.dist], dist: e.dist, rows: res, sorted: sorted };
+  return { kind: "kiroku", title: "記録会　　　" + dl.map(function (d) { return DIST_LABEL[d]; }).join("＋"), dist: dl[0], rows: events[0].rows, sorted: events[0].sorted, events: events };
 }
 
 // ---------------- 個人戦（原作インカレ frame130〜150 方式） ----------------
@@ -124,7 +134,7 @@ function meetStart(e, playerDists) {
   var m = MEET[e.key], ent = meetEntries(e, playerDists);
   var n = meetFieldN(m), nTeams = n / 3;
   var ourSlot = G.ed === "dai" ? G.dai.seed : nTeams;
-  var names = rivalNamesN(nTeams, ourSlot);
+  var names = rivalNamesN(nTeams, ourSlot, m.national);
   var M = { e: e, m: m, D: {}, playerDist: null, playerDists: [], out: { kind: "meet", title: m.name, events: [] } };
   m.dists.forEach(function (d) {
     var base = rivalBaseTimes(e, d), field = [];
@@ -253,15 +263,21 @@ function runMeet(e, playerDists) { // 一括実行（テスト・自動進行用
 }
 // スカウト評価点（中学編のみ）：個人戦の順位・全中出場・駅伝の区間順位
 function scoutNote(m, rank) {
-  if (G.ed !== "chu") return;
+  if (G.ed !== "chu" && G.ed !== "kou" && G.ed !== "dai") return;
   var p = rank === 1 ? 4 : rank <= 3 ? 3 : rank <= 8 ? 2 : rank <= 16 ? 1 : 0;
-  if (m === MEET.chu_chiku) p = rank === 1 ? 2 : rank <= 3 ? 1 : 0; // 地区は評価を控えめに
-  if (m === MEET.chu_zenchu) p += 2 + (rank <= 8 ? 3 : 0);
+  if (m === MEET.chu_chiku || m === MEET.kou_chiku) p = rank === 1 ? 2 : rank <= 3 ? 1 : 0; // 地区・ブロックは評価を控えめに
+  if (m === MEET.chu_zenchu || m === MEET.kou_ih) p += 2 + (rank <= 8 ? 3 : 0);
+  if (m === MEET.dai_inkare) p = rank === 1 ? 6 : rank <= 3 ? 4 : rank <= 8 ? 2 : rank <= 16 ? 1 : 0;
   G.scoutPts = (G.scoutPts || 0) + p;
 }
-function rivalNamesN(nTeams, ourSlot) {
+function rivalNamesN(nTeams, ourSlot, national) {
   var names = [null];
   if (G.ed === "dai") { for (var s = 1; s <= nTeams; s++) names[s] = teamName36(G.dai.order[s]); return names; }
+  if (national && (G.ed === "chu" || G.ed === "kou")) { // 全国・ブロック大会は各県の学校が集まる
+    var nn = natSchoolNames(G.ed, nTeams, G.prefId), q2 = 0;
+    for (var s3 = 1; s3 <= nTeams; s3++) { if (s3 === ourSlot) names[s3] = G.teamName; else names[s3] = nn[q2++]; }
+    return names;
+  }
   var p = 0;
   for (var s2 = 1; s2 <= nTeams; s2++) { if (s2 === ourSlot) names[s2] = G.teamName; else { names[s2] = G.pool[p % G.pool.length].d[0]; p++; } }
   return names;

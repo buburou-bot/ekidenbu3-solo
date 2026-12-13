@@ -1,45 +1,60 @@
 // =====================================================================
 //  日程・進行
 // =====================================================================
-function buildSchedule(ed) {
-  var L = [];
-  function K(day, dist) { L.push({ day: day, kind: "kiroku", dist: dist }); }
-  function E(day, key) { L.push({ day: day, kind: "ekiden", key: key }); }
+var KIROKU_PAIRS = { "800|1500": 1, "1500|5000": 1, "5000|10000": 1 };
+function mergeKiroku(ks) { // 近い日（3日以内）の記録会のうち、組み合わせとして自然なもの（800+1500、1500+5000、5000+10000）を1日にまとめる
+  ks.sort(function (a, b) { return a.day - b.day; });
+  var out = [];
+  ks.forEach(function (k) {
+    var last = out[out.length - 1];
+    if (last && last.dists.length === 1 && k.day - last.day <= 3 && KIROKU_PAIRS[last.dists[0] + "|" + k.dist]) last.dists.push(k.dist);
+    else out.push({ day: k.day, dists: [k.dist] });
+  });
+  return out;
+}
+// 記録会は1日に2種目まで出られる（800+1500、1500+3000/5000、5000+10000）。種目の組は dists の配列。
+function buildSchedule(ed, opt) {
+  var L = [], noEkiden = !!(opt && opt.noEkiden);
+  function K(day, dist) { L.push({ day: day, kind: "kiroku", dist: dist, dists: [dist] }); }
+  function K2(day, d1, d2) { L.push({ day: day, kind: "kiroku", dist: d1, dists: [d1, d2] }); }
+  function E(day, key) { if (!noEkiden) L.push({ day: day, kind: "ekiden", key: key }); }
   function M(day, key) { L.push({ day: day, kind: "meet", key: key }); }
   function Rd(day, key) { L.push({ day: day, kind: "road", key: key }); }
   if (ed === "chu") {
-    K(109, "800"); K(116, "1500"); K(125, "3000"); K(144, "1500");
+    K2(109, "800", "1500"); K2(125, "1500", "3000");
     M(157, "chu_chiku");  // 6/6 地区総体（各種目6位以内が県総体へ）
-    K(165, "800");
+    K2(165, "800", "1500");
     M(171, "chu_ken");  // 6/20 県総体（地区総体の出場権が必要。県通信は従来どおり誰でも出られる）
-    K(179, "3000");
+    K2(179, "1500", "3000");
     M(200, "chu_tsushin");  // 7/19 県通信陸上
     M(231, "chu_zenchu");  // 8/19 全中
-    K(256, "3000"); K(266, "1500"); K(277, "800"); K(291, "5000");
-    E(305, "chu_ken"); K(327, "3000"); E(347, "chu_zen");
-    Rd(25, "chu_xc"); K(53, "1500"); K(73, "3000");
+    K2(256, "1500", "3000"); K2(277, "800", "1500");
+    E(305, "chu_ken"); K2(327, "1500", "3000"); E(347, "chu_zen");
+    Rd(25, "chu_xc"); K2(53, "800", "1500"); K2(73, "1500", "3000");
   } else if (ed === "kou") {
-    K(102, "5000"); K(109, "1500"); K(116, "800"); K(123, "10000");
-    M(151, "kou_ken"); M(172, "kou_chiku"); K(193, "5000"); M(214, "kou_ih");
-    K(257, "1500"); K(270, "5000"); K(285, "800"); K(292, "10000");
-    E(306, "kou_ken"); K(327, "5000"); E(355, "kou_zen");
-    K(18, "half"); Rd(46, "kou_xc"); K(74, "5000");
+    K2(102, "1500", "5000"); K2(116, "800", "1500");
+    M(151, "kou_ken"); M(172, "kou_chiku"); K2(193, "1500", "5000"); M(214, "kou_ih");
+    K2(257, "800", "1500"); K2(285, "1500", "5000");
+    E(306, "kou_ken"); K2(327, "1500", "5000"); E(355, "kou_zen");
+    Rd(46, "kou_xc"); K2(74, "800", "1500");
   } else if (ed === "dai") {
-    // 原作 nittei / taitai をそのまま使用（２部駅伝・新年度を除く）＋ 800m 記録会を追加
+    // 原作 nittei / taitai を使用（２部駅伝・新年度を除く）＋ 800m 記録会を追加。近い日の記録会は1日2種目にまとめる
+    var ks = [];
     for (var n = 1; n <= 39; n++) {
       var t = ORIG.taitai[n], d = ORIG.nittei[n];
-      if (t >= 101 && t <= 104) K(d, ["1500", "5000", "10000", "half"][t - 101]);
+      if (t >= 101 && t <= 104) ks.push({ day: d, dist: ["1500", "5000", "10000", "half"][t - 101] });
       else if (t === 31) M(d, "dai_inkare");
       else if (t === 24) Rd(d, "dai_xc");
       else if (t === 25) Rd(d, "dai_half");
       else if (t >= 1 && t <= 16) E(d, t);
     }
-    K(120, "800"); K(169, "800"); K(238, "800"); K(313, "800");
+    [120, 169, 238, 313].forEach(function (d) { ks.push({ day: d, dist: "800" }); });
+    mergeKiroku(ks).forEach(function (g) { L.push({ day: g.day, kind: "kiroku", dist: g.dists[0], dists: g.dists }); });
   } else if (ed === "sha") {
-    K(109, "1500"); K(116, "800"); K(123, "10000"); K(130, "5000");
-    M(163, "sha_nihon"); K(192, "5000"); K(200, "10000");
-    M(263, "sha_jitsu"); K(277, "800"); K(291, "5000");
-    E(307, "sha_east"); K(332, "10000"); K(340, "5000");
+    K2(109, "800", "1500"); K2(123, "5000", "10000");
+    M(163, "sha_nihon"); K2(192, "5000", "10000");
+    M(263, "sha_jitsu"); K2(277, "800", "1500"); K2(291, "1500", "5000");
+    E(307, "sha_east"); K2(332, "5000", "10000");
     E(1, "sha_ny"); Rd(32, "sha_half"); K(67, "half");
   }
   // 年度順（4/1 起点）に並べる
@@ -49,17 +64,35 @@ function buildSchedule(ed) {
   return L;
 }
 function eventLabel(e) {
-  if (e.kind === "kiroku") return "記録会　" + DIST_LABEL[e.dist];
+  if (e.kind === "kiroku") return "記録会　" + kirokuDists(e).map(function (d) { return DIST_LABEL[d]; }).join("＋");
   if (e.kind === "ekiden") return ekidenSpec(e.key).name;
   if (e.kind === "meet") return MEET[e.key].name;
   if (e.kind === "road") return ROAD[e.key].name;
 }
+// 旧バージョンのセーブ（ver<3）を現行仕様へ。日程（記録会の種目・2種目日）を作り直し、学校名の候補も県内の学校に入れ替える
+function migrateSave(g) {
+  if (g.ver >= 3) return g;
+  var old = g.sched || [], doneDays = {};
+  old.forEach(function (e) { if (g.entries && g.entries["done" + e.id]) doneDays[e.kind + ":" + e.day] = 1; });
+  g.ver = 3; g.homePref = g.homePref || g.prefId; g.noEkiden = !!g.noEkiden; g.env = g.env || 0; g.growMult = g.growMult || 1;
+  var cur = dayOrd(g.day);
+  G = g;
+  G.sched = buildSchedule(G.ed, { noEkiden: G.noEkiden });
+  G.entries = {};
+  G.sched.forEach(function (e) {
+    if (dayOrd(e.day) < cur || doneDays[e.kind + ":" + e.day]) G.entries["done" + e.id] = true;
+  });
+  if (G.ed !== "dai") G.pool = genTeamPool(G.ed);
+  if (G.pendingEdition) G.offers = genOffers(G.pendingEdition); // 卒業画面で止まっていた旧セーブ：新しい進路の選択肢を作り直す
+  return G;
+}
+function kirokuDists(e) { return e.dists || [e.dist]; }
 function dayOrd(d) { return d >= 91 ? d - 91 : d + 274; }
 
 // ---------------- 新規ゲーム ----------------
 function newGame(sei, mei, school, prefId) {
   G = {
-    ver: 2, ed: "chu", edYear: 1, year: 1, day: 91, N: 0, P: 0, buin: [null],
+    ver: 3, ed: "chu", edYear: 1, year: 1, day: 91, N: 0, P: 0, buin: [null],
     kihon: [], coachKihon: [], teamName: school || "桜ヶ丘中", career: [],
     hist: [], reki: {}, kukanRec: {}, log: [], qual: {}, entries: {}, pref: {},
     coachPtr: 0, sched: [], pool: [], dai: null, ended: false, lastNY: 0, uid: 1,
@@ -88,9 +121,14 @@ function coachMenuFor(i) { // その部員の今の能力に合った強度（1�
   var lv = Math.max(1, Math.min(4, Math.floor((G.buin[i][st] + 20) / 100) + 1));
   return { type: "menu", reb: typ * 4 + lv };
 }
-function startEdition(ed, player, teamName, boost) {
+// opt: { noEkiden: 駅伝に出ない進路, env: 環境の強さ（-1の少人数・自由 〜 +1の強豪）, seed: 大学の1部順位 }
+function startEdition(ed, player, teamName, boost, opt) {
   var e = ED[ed];
+  opt = opt || {};
   G.teamBoost = boost || 0; G.scoutPts = 0;
+  G.noEkiden = !!opt.noEkiden && (ed === "dai" || ed === "sha");
+  G.env = opt.env || 0;
+  G.growMult = growthMult(player, G.env);
   G.ed = ed; G.edYear = 1; G.teamName = teamName;
   player[7] = 1; player[28] = player[28] || 1; player[20] = 1;
   var mem = [player];
@@ -101,12 +139,12 @@ function startEdition(ed, player, teamName, boost) {
   else dist = [4, 4, 3, 3, 3, 2, 2, 2];
   for (var g = 0; g < dist.length; g++) for (var c = 0; c < dist[g]; c++) mem.push(makeMember(ed, g + 1, G.teamBoost));
   setRoster(mem);
-  G.sched = buildSchedule(ed);
+  G.sched = buildSchedule(ed, { noEkiden: G.noEkiden });
   G.pool = ed === "dai" ? [] : genTeamPool(ed);
   G.entries = {}; G.qual = {}; G.pref = {};
   if (!G.reki[ed]) G.reki[ed] = {};
-  if (ed === "dai") initLeague();
-  G.career.push({ ed: ed, team: teamName, year: G.year, pref: G.prefId });
+  if (ed === "dai") initLeague(opt.seed);
+  G.career.push({ ed: ed, team: teamName, year: G.year, pref: G.prefId, noEkiden: G.noEkiden });
   tyouseiire();
 }
 function setRoster(mem) {
@@ -121,12 +159,13 @@ function setRoster(mem) {
 function sumStat(i) { var b = G.buin[i]; return b[11] + b[12] + b[13]; }
 
 // ---------------- 大学編リーグ（原作 tuika / daikijo） ----------------
-function initLeague() {
-  // 原作「イージー」と同じく1部6番手からスタート
+function initLeague(seed) {
+  // 原作「イージー」と同じく1部6番手からスタート（スカウトで強豪大に入った場合はもっと上、弱い大学ならもっと下）
+  seed = Math.max(1, Math.min(16, seed || 6));
   var t2 = [];
   for (var i = 1; i <= 35; i++) t2[i] = i;
-  t2.splice(6, 0, 36); // 6番目に自校(36)
-  var L = { seed: 6, order: [0], pts: [], form: [], gpTime: [] };
+  t2.splice(seed, 0, 36);
+  var L = { seed: seed, order: [0], pts: [], form: [], gpTime: [] };
   for (var s = 1; s <= 36; s++) L.order[s] = t2[s];
   for (var t = 1; t <= 36; t++) { L.pts[t] = 0; L.form[t] = Math.floor(R() * 7); L.gpTime[t] = 0; }
   G.dai = L;

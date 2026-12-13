@@ -14,7 +14,24 @@ var IMAAKYO = { "800": 0.8, "1500": 1.5, "3000": 3, "5000": 5, "10000": 10, "hal
 var SEIKAKU = ["ふつう", "せっかち", "マイペース", "気分屋", "勝負師"]; // 原作は数値のみ表示（名称は推測で付与）
 var SEICHOU = [null, "早熟", "普通", "晩成"]; // 1早熟 2普通 3晩成（原作にはない。表示用。計算式には使わない）
 
-function gradeFactor(i) { var b = G.buin[i]; var e = ED[G.ed]; var g = Math.max(1, Math.min(e.gf.length, b[7])); return e.gf[g - 1]; }
+// 学年補正（中学・高校のみ。年齢とともにタイムが縮む分）。4月1日にいきなり段差がつかないよう、
+// 各学年の中ごろ（10月1日ごろ）にこれまでの学年別の値（gf）を置き、その間を日割りで滑らかにつなぐ。編の境目（中3→高1、高3→大1）も同じ曲線でつなぐ。
+var GF_ANCHOR = [[0.5, 1.25], [1.5, 1.17], [2.5, 1.10], [3.5, 1.06], [4.5, 1.035], [5.5, 1.015], [6.5, 1.0]];
+var ED_T0 = { chu: 0, kou: 3, dai: 6, sha: 10 };
+function gfAt(t) {
+  var A = GF_ANCHOR, n = A.length;
+  if (t <= A[0][0]) return A[0][1];
+  if (t >= A[n - 1][0]) return A[n - 1][1];
+  for (var k = 0; k < n - 1; k++) if (t <= A[k + 1][0]) return A[k][1] + (A[k + 1][1] - A[k][1]) * (t - A[k][0]) / (A[k + 1][0] - A[k][0]);
+  return 1;
+}
+function gradeFactor(i) {
+  if (G.ed !== "chu" && G.ed !== "kou") return 1;
+  var b = G.buin[i], g = Math.max(1, Math.min(ED[G.ed].years, b[7]));
+  return gfAt(ED_T0[G.ed] + (g - 1) + Math.min(1, dayOrd(G.day) / 365));
+}
+// 編ごとの種目（記録会・自己ベスト表・歴代記録）。中学は800/1500/3000、高校は800/1500/5000（10000m・ハーフは出ない）
+var ED_DISTS = { chu: ["800", "1500", "3000"], kou: ["800", "1500", "5000"], dai: ["800", "1500", "5000", "10000", "half"], sha: ["800", "1500", "5000", "10000", "half"] };
 function nameOf(i) { var b = G.buin[i]; return b[1] + " " + b[2]; }
 
 // ---------------- 記録会・トラック種目のタイム（原作 frame100 の式 + 800m/3000m を同形式で追加） --------
@@ -74,9 +91,9 @@ function mkSec(km, up, down, type) {
 }
 var EKIDEN = {
   chu_ken: { name: "県中学駅伝", prefLevel: true, lvl: 0.06, spread: 0.14, slot: 8, target: 3, qualTop: 1, next: "chu_zen", aceLeg: 0, secs: [mkSec(3, 0, 0, 3), mkSec(3, 1, 0, 7), mkSec(3, 0, 1, 11), mkSec(3, 0, 0, 6), mkSec(3, 1, 1, 12), mkSec(3, 0, 0, 8)] },
-  chu_zen: { name: "全国中学駅伝", lvl: 0.0, spread: 0.04, slot: 12, target: 8, needQual: true, aceLeg: 0, secs: [mkSec(3, 1, 0, 3), mkSec(3, 1, 1, 7), mkSec(3, 1, 1, 11), mkSec(3, 1, 1, 6), mkSec(3, 1, 1, 12), mkSec(3, 1, 1, 8)] },
+  chu_zen: { name: "全国中学駅伝", national: true, lvl: 0.0, spread: 0.04, slot: 12, target: 8, needQual: true, aceLeg: 0, secs: [mkSec(3, 1, 0, 3), mkSec(3, 1, 1, 7), mkSec(3, 1, 1, 11), mkSec(3, 1, 1, 6), mkSec(3, 1, 1, 12), mkSec(3, 1, 1, 8)] },
   kou_ken: { name: "県高校駅伝", prefLevel: true, lvl: 0.04, spread: 0.12, slot: 8, target: 3, qualTop: 1, next: "kou_zen", secs: [mkSec(10, 1, 0, 1), mkSec(3, 0, 0, 5), mkSec(8.1075, 1, 1, 6), mkSec(8.0875, 1, 0, 8), mkSec(3, 0, 1, 12), mkSec(5, 0, 1, 2), mkSec(5, 0, 0, 14)] },
-  kou_zen: { name: "全国高校駅伝", lvl: 0.0, spread: 0.04, slot: 12, target: 8, needQual: true, secs: [mkSec(10, 2, 0, 1), mkSec(3, 0, 0, 5), mkSec(8.1075, 1, 2, 6), mkSec(8.0875, 2, 1, 8), mkSec(3, 0, 1, 12), mkSec(5, 0, 2, 2), mkSec(5, 0, 1, 14)] },
+  kou_zen: { name: "全国高校駅伝", national: true, lvl: 0.0, spread: 0.04, slot: 12, target: 8, needQual: true, secs: [mkSec(10, 2, 0, 1), mkSec(3, 0, 0, 5), mkSec(8.1075, 1, 2, 6), mkSec(8.0875, 2, 1, 8), mkSec(3, 0, 1, 12), mkSec(5, 0, 2, 2), mkSec(5, 0, 1, 14)] },
   sha_east: { name: "東日本実業団駅伝", lvl: 0.02, spread: 0.06, slot: 8, target: 8, qualTop: 12, next: "sha_ny", secs: [mkSec(12.2, 1, 0, 1), mkSec(13.6, 0, 1, 4), mkSec(15.6, 2, 1, 6), mkSec(7.6, 0, 0, 5), mkSec(15.8, 1, 2, 9), mkSec(8.4, 0, 0, 12), mkSec(13.0, 1, 1, 14)] },
   sha_ny: { name: "ニューイヤー駅伝", lvl: 0.0, spread: 0.02, slot: 12, target: 8, needQual: true, secs: [mkSec(12.3, 1, 0, 1), mkSec(21.9, 3, 2, 10), mkSec(15.3, 1, 1, 6), mkSec(7.6, 0, 0, 5), mkSec(15.9, 5, 2, 9), mkSec(11.4, 1, 3, 12), mkSec(15.6, 1, 1, 14)] }
 };
@@ -100,10 +117,10 @@ var MEET = {
   chu_chiku: { maxEv: 2, name: "地区中学総体", dists: ["800", "1500", "3000"], prefLevel: true, fieldN: 24, district: { D: 5, step: 2.2, cap: 14 }, lvl: 0.07, qualTop: 6, next: "chu_ken" },
   chu_ken: { maxEv: 2, name: "県中学総体", dists: ["800", "1500", "3000"], prefLevel: true, heats: true, lvl: 0.07, needQual: true, next: "chu_zenchu", qualTime: { "800": 11900, "1500": 24650, "3000": 53550 } },
   chu_tsushin: { maxEv: 2, name: "県通信陸上", dists: ["800", "1500", "3000"], prefLevel: true, heats: true, lvl: 0.07, next: "chu_zenchu", qualTime: { "800": 11900, "1500": 24650, "3000": 53550 } },
-  chu_zenchu: { maxEv: 1, name: "全日本中学校選手権（全中）", dists: ["800", "1500", "3000"], heats: true, lvl: 0.0, needQual: true },
+  chu_zenchu: { national: true, maxEv: 1, name: "全日本中学校選手権（全中）", dists: ["800", "1500", "3000"], heats: true, lvl: 0.0, needQual: true },
   kou_ken: { maxEv: 3, name: "県高校総体", dists: ["800", "1500", "5000"], prefLevel: true, heats: true, lvl: 0.05, qualTop: 6, next: "kou_chiku" },
-  kou_chiku: { maxEv: 3, name: "地区高校総体", dists: ["800", "1500", "5000"], heats: true, lvl: 0.025, qualTop: 6, next: "kou_ih", needQual: true },
-  kou_ih: { maxEv: 3, name: "インターハイ", dists: ["800", "1500", "5000"], heats: true, lvl: 0.0, needQual: true },
+  kou_chiku: { national: true, maxEv: 3, name: "地区高校総体", dists: ["800", "1500", "5000"], heats: true, lvl: 0.025, qualTop: 6, next: "kou_ih", needQual: true },
+  kou_ih: { national: true, maxEv: 3, name: "インターハイ", dists: ["800", "1500", "5000"], heats: true, lvl: 0.0, needQual: true },
   dai_inkare: { name: "インカレ　１部", dists: ["1500", "5000", "10000", "half"], lvl: 0.0, orig: true },
   sha_nihon: { name: "日本選手権", dists: ["800", "1500", "5000", "10000"], heats: true, lvl: -0.01 },
   sha_jitsu: { name: "全日本実業団選手権", dists: ["1500", "5000", "10000"], heats: true, lvl: 0.01 }
@@ -184,7 +201,7 @@ function makeMember(ed, grade, boost) {
   b[3] = Math.floor(R() * 365) + 1;
   b[6] = ((ed === "chu" || ed === "kou") && G && G.prefId && R() < 0.85) ? G.prefId : Math.floor(R() * 47) + 1;
   b[7] = grade;
-  for (var k = 11; k <= 13; k++) { b[k] = genStat(ed, grade) + (boost ? Math.floor(boost * (0.6 + R() * 0.8)) : 0); b[k + 3] = genCap(ed, b[k]); }
+  for (var k = 11; k <= 13; k++) { b[k] = Math.max(0, genStat(ed, grade) + (boost ? Math.floor(boost * (0.6 + R() * 0.8)) : 0)); b[k + 3] = genCap(ed, b[k]); }
   initCommon(b);
   if (ed === "chu" || ed === "kou") initGrow(b, ed, grade);
   else { b[4] = Math.floor(R() * 10) + Math.floor(R() * 10) + Math.floor(R() * 10) + 157; b[5] = Math.floor((R() * 3 + 18) * b[4] * b[4] / 10000); }
@@ -308,8 +325,46 @@ var TEAMNAMES = {
   kou: ["仙偽育英", "佐虚久長聖", "西偽脇工", "世虚羅", "洛偽南", "倉虚敷", "須偽磨学園", "九虚州学院", "大偽牟田", "学虚法石川", "埼偽玉栄", "八千代松陽", "鳥取城南", "青森山緑", "札幌山の上", "宮崎日太", "鹿児島実虚", "浜松日偽体", "八虚頭", "小虚林", "豊川虚", "智偽辯カレッジ", "九州学虚院", "東農大三", "市立船偽橋", "那須拓虚陽", "出偽水中央", "伊賀白偽鳳", "美濃加虚茂", "高偽知農"],
   sha: ["旭化製", "トヨダ自動車", "富士痛", "ホンタ", "コニカミノルダ", "日清食晶", "住友伝工", "三菱重功", "ヤグルト", "黒崎播麿", "安川伝機", "GNO", "サンベルグス", "SUBARO", "JR亜日本", "カネボー", "中国伝力", "トヨダ紡職", "SGホールディンクス", "日立物留", "愛三工業虚", "九伝工", "ロジスティード虚", "大塚製約", "マツタ", "西鉄虚", "NTT西虚", "ひらまつ病院虚", "埼玉医科大虚", "中電工虚"]
 };
+// ---------------- 学校名（県大会の相手は、その県の学校だけ） ----------------
+// data_school.js: 県ごとの市町村名と、2025県中学駅伝の実際の出場校名。高校名は 市町村名＋高 などで作る（有名校は fuzzSchool で架空化）
+var HS_SUFFIX = ["高", "東高", "西高", "南高", "北高", "中央高", "第一高", "工業高", "商業高", "学園高"];
+function shuffled(a) { a = a.slice(); for (var k = a.length - 1; k > 0; k--) { var j = Math.floor(R() * (k + 1)); var x = a[k]; a[k] = a[j]; a[j] = x; } return a; }
+function hsNameCands(pid) {
+  var sd = SCHOOLDATA[pid], out = [];
+  sd.cities.forEach(function (c) { HS_SUFFIX.forEach(function (s, k) { if (k < 5 || (k + c.length) % 3 === 0) out.push(c + s); }); });
+  return out;
+}
+function localSchoolNames(pid, ed, n) { // その県の学校名 n 校（重複なし）
+  var sd = SCHOOLDATA[pid], names = [];
+  if (ed === "chu") {
+    names = shuffled(sd.chu);
+    if (names.length < n) {
+      var cs = [];
+      sd.cities.forEach(function (c) { ["中", "第一中", "第二中", "東中", "西中", "南中", "北中"].forEach(function (s) { cs.push(c + s); }); });
+      shuffled(cs).forEach(function (x) { if (names.indexOf(x) < 0) names.push(x); });
+    }
+  } else {
+    var cands = shuffled(hsNameCands(pid)), famous = PREFDATA[pid] ? fuzzSchool(PREFDATA[pid].ekiHteam) + "高" : null;
+    names = famous ? [famous].concat(cands) : cands;
+  }
+  return names.slice(0, n);
+}
+function natSchoolNames(ed, n, exceptPref) { // 全国大会・ブロック大会：各都道府県から1校ずつ
+  var ps = [];
+  for (var q = 1; q <= 47; q++) ps.push(q);
+  ps = shuffled(ps);
+  var out = [];
+  ps.forEach(function (q) {
+    if (out.length >= n) return;
+    if (q === exceptPref && ps.length > n) return;
+    out.push(localSchoolNames(q, ed, 1 + Math.floor(R() * 4)).slice(-1)[0] || "");
+  });
+  return out;
+}
 function genTeamPool(ed) {
-  var names = TEAMNAMES[ed].filter(function (n) { return n !== G.teamName; }), pool = [];
+  var names = (ed === "chu" || ed === "kou") ? localSchoolNames(G.prefId, ed, 32) : TEAMNAMES[ed];
+  names = names.filter(function (n) { return n !== G.teamName; }).slice(0, 30);
+  var pool = [];
   for (var t = 0; t < names.length; t++) {
     var d = [names[t]];
     for (var c = 1; c <= 15; c++) { d.push(2 + Math.floor(R() * 5)); d.push(1 + Math.floor(R() * 4)); } // 原作 daikijo と同じ値域

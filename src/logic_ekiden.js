@@ -56,6 +56,10 @@ function ekidenSetup(e) {
   EK = { e: e, key: e.key, spec: spec, ourSlot: ourSlot, teams: teams, order: coachOrder(spec), sec: 0, times: [], cum: [], secRank: [], cumRank: [], started: false, done: false };
   for (s = 1; s <= 16; s++) { EK.times[s] = []; EK.cum[s] = 0; }
   if (e.key === "chu_ken" || e.key === "chu_zen") chuEkiAssignOpponents(teams, e.key);
+  if (spec.national && (G.ed === "chu" || G.ed === "kou")) { // 全国大会：各都道府県の代表校
+    var nn = natSchoolNames(G.ed, 16, G.prefId), q3 = 0;
+    for (s = 1; s <= 16; s++) if (!teams[s].ours) teams[s].name = nn[q3++];
+  }
   return EK;
 }
 function playerSection() { for (var k = 0; k < EK.order.length; k++) if (EK.order[k] === G.P) return k; return -1; }
@@ -115,7 +119,7 @@ function ekidenStep() { // 1区間ぶん計算（原作 総合１）
   var thr = Math.floor(sec[8] * ED[G.ed].ref);
   if (tme < thr) b[53] += thr - tme;
   if (ourSecPos === 1) b[54]++;
-  if (G.ed === "chu" && me === G.P) G.scoutPts = (G.scoutPts || 0) + (ourSecPos === 1 ? 2 : ourSecPos <= 3 ? 1 : 0);
+  if (G.ed !== "sha" && me === G.P) G.scoutPts = (G.scoutPts || 0) + (ourSecPos === 1 ? 2 : ourSecPos <= 3 ? 1 : 0) + (EK.spec.national && ourSecPos <= 8 ? 1 : 0);
   var rk = String(EK.key) + "_" + k;
   if (!G.kukanRec[rk] || tme < G.kukanRec[rk].t) G.kukanRec[rk] = { t: tme, y: G.year, name: nameOf(me), team: G.teamName };
   addHist(me, EK.spec.name + "　" + (k + 1) + "区（" + sec[7] + "km）", ekidenire(tme), "区間" + ourSecPos + "位");
@@ -241,7 +245,7 @@ function chuEkiAssignOpponents(teams, key) {
 function newFiscalYear() {
   G.lastNY = G.year;
   var msgs = [];
-  if (G.ed === "dai") msgs = msgs.concat(daiSeasonEnd());
+  if (G.ed === "dai" && !G.noEkiden) msgs = msgs.concat(daiSeasonEnd());
   for (var i = 1; i <= G.N; i++) G.buin[i][7]++;
   var e = ED[G.ed], me = G.buin[G.P];
   G.entries = {}; G.qual = {};
@@ -249,9 +253,10 @@ function newFiscalYear() {
     var k = ED_ORDER.indexOf(G.ed);
     if (k === ED_ORDER.length - 1) { G.ended = true; msgs.push("引退"); G.nyMsg = msgs; return; }
     G.pendingEdition = ED_ORDER[k + 1];
-    G.offers = G.pendingEdition === "kou" ? genScoutOffers() : null;
+    G.offers = genOffers(G.pendingEdition);
+    var ns = G.offers.filter(function (o) { return o.kind === "scout"; }).length;
     msgs.push(e.name + " 卒業！ → " + ED[G.pendingEdition].name + " へ");
-    if (G.offers && G.offers.length) msgs.push("強豪校から" + G.offers.length + "件のスカウトが届いています！");
+    msgs.push(ns ? "実績が評価され、" + ns + "件のスカウトが届いています！進路を選んでください。" : "スカウトは届きませんでしたが、自分で進路を選べます。");
     G.nyMsg = msgs;
     return;
   }
@@ -271,34 +276,122 @@ function newFiscalYear() {
   msgs.push("新年度：" + gone + "人が卒業・引退し、新入部員が入部しました");
   G.nyMsg = msgs;
 }
-// 中学卒業時のスカウト：個人戦・駅伝の成績（G.scoutPts）に応じて、他県の強豪高校から声がかかる
-//  強豪＝全国高校駅伝2025の都道府県代表の成績が良い県。boost は入部後のチームメイトの能力底上げ。
-function genScoutOffers() {
-  var pts = G.scoutPts || 0, n = Math.min(3, Math.floor((pts - 2) / 4));
-  if (n <= 0) return [];
-  var med = []; for (var q = 1; q <= 47; q++) med.push(PREFDATA[q].ekiH);
-  med.sort(function (a, b) { return a - b; }); var m0 = med[23];
-  var cand = [];
-  for (q = 1; q <= 47; q++) if (q !== G.prefId && PREFDATA[q].ekiHrank <= 30) cand.push(q);
-  cand.sort(function (a, b) { return PREFDATA[a].ekiH - PREFDATA[b].ekiH; });
-  cand = cand.slice(0, Math.max(6, Math.min(cand.length, 24 - pts * 2)));
-  var offers = [];
-  while (offers.length < n && cand.length) {
-    var pi = cand.splice(Math.floor(R() * cand.length), 1)[0], P = PREFDATA[pi];
-    var boost = Math.max(0, Math.min(70, Math.round(80 * (m0 - P.ekiH) / 300)));
-    offers.push({ pref: pi, school: fuzzSchool(P.ekiHteam), boost: boost, rank: P.ekiHrank });
+// =====================================================================
+//  進路（スカウトと自分で選ぶ道）
+//   中学→高校、高校→大学、大学→社会人の節目で、実績（個人戦の順位・全中/IH/インカレ・駅伝の区間順位・自己ベスト）に応じて
+//   強豪校・チームからスカウトが届く。スカウトとは別に、必ず「自分から入れる道」（地元の公立校／一般入試の大学／駅伝のないクラブ など）がある。
+//   進学先（学校名・都道府県・強さ）が次の編を決める。表示に予想タイムは出さない。
+// =====================================================================
+// 自己ベストによる評価点（実績の一部）。しきい値は cs（1/100秒）
+function pbTier(v, ths) { for (var k = 0; k < ths.length; k++) if (v <= ths[k][0]) return ths[k][1]; return 0; }
+function pbPoints(ed) {
+  var b = G.buin[G.P], a = [];
+  if (ed === "chu") {
+    a.push(pbTier(b[63], [[52500, 6], [53500, 5], [54500, 4], [56000, 3], [58000, 2], [61000, 1]]));
+    a.push(pbTier(b[33], [[24000, 4], [25000, 3], [26000, 2], [27500, 1]]));
+    a.push(pbTier(b[61], [[11800, 3], [12500, 2], [13500, 1]]));
+  } else if (ed === "kou") {
+    a.push(pbTier(b[34], [[84000, 8], [86000, 6], [88000, 5], [90000, 4], [92000, 3], [94500, 2], [99000, 1]]));
+    a.push(pbTier(b[33], [[23000, 5], [23800, 4], [24500, 3], [25500, 2], [27000, 1]]));
+    a.push(pbTier(b[61], [[11200, 4], [11600, 3], [12200, 2], [13000, 1]]));
+  } else {
+    a.push(pbTier(b[34], [[81000, 8], [82500, 6], [84000, 5], [85500, 3], [87000, 2], [90000, 1]]));
+    a.push(pbTier(b[35], [[168000, 8], [172000, 6], [177000, 4], [183000, 2], [192000, 1]]));
+    a.push(b[36] < 35999 ? pbTier(b[36], [[3720, 7], [3840, 5], [3960, 3], [4140, 1]]) : 0);
   }
-  offers.sort(function (a, b) { return a.rank - b.rank; });
+  a.sort(function (x, y) { return y - x; });
+  return a[0] + Math.floor(a[1] / 2) + Math.floor(a[2] / 3);
+}
+function achievementPts(ed) { return (G.scoutPts || 0) + pbPoints(ed); }
+function nScoutOffers(S) { return S < 3 ? 0 : S < 7 ? 1 : S < 11 ? 2 : S < 16 ? 3 : 4; }
+
+// 環境（強豪＋1 〜 少人数・自由 −1）と、性格(b[24])・成長タイプ(b[65])の相性。相性が良いと自分の練習の伸びが数％増え、悪いと減る（隠し補正）
+//  性格: 0ふつう 1せっかち 2マイペース 3気分屋 4勝負師（正＝強い環境で燃える／負＝自由な環境で伸びる）。早熟は強い環境で、晩成は自由な環境で伸びやすい。
+function growthFit(b) { return [0, 0.4, -0.8, -0.4, 0.8][b[24] | 0] + ({ 1: 0.3, 2: 0, 3: -0.7 }[b[65] || 2]); }
+function growthMult(b, env) { return Math.max(0.9, Math.min(1.12, 1 + 0.08 * (env || 0) * growthFit(b))); }
+function fitHint(b, env) { // 数値を出さない、雰囲気だけのひとこと
+  var f = growthFit(b), x = env * f, who = SEIKAKU[b[24] | 0] + "で" + (SEICHOU[b[65]] || "普通") + "のあなた";
+  if (x > 0.3) return who + (env < 0 ? "には、のびのびと自分のペースで走れるこの環境が合いそうだ。" : "は、強い仲間と競い合うこの環境でぐんぐん伸びそうだ。");
+  if (x < -0.3) return who + (env < 0 ? "には、競い合う相手が少なく、少し物足りないかもしれない。" : "には、競争の厳しいこの環境は、少し窮屈かもしれない。");
+  return "";
+}
+var TIER_ENV = { elite: 1, strong: 0.6, mid: 0, weak: -0.6, club: -1 };
+var TIER_BOOST = { elite: 60, strong: 40, mid: 20 };
+var BLURB = {
+  kou: { elite: "全国高校駅伝の常連校。各地から有力選手が集まり、毎日が競争です。", strong: "全国大会を狙える強豪校。実力のある仲間が多いチームです。", mid: "県大会で上位を狙う中堅校。", weak: "部員の少ない公立校。のびのびと自分のペースで練習できます。" },
+  dai: { elite: "1部リーグの上位常連。強い先輩・同期がそろい、駅伝で優勝を争います。", strong: "1部リーグの強豪。駅伝でも上位に絡むチームです。", mid: "1部リーグの中位校。", weak: "1部リーグ下位の大学。一般入試でも入れますが、駅伝では苦戦します。", club: "社会人も混ざる陸上クラブ。駅伝はなく、好きなメニューで走れます。", noek: "駅伝部のない大学。記録会や個人戦に集中できますが、駅伝には出ません（駅伝に駆り出されることもありません）。" },
+  sha: { elite: "実業団駅伝の常連。トップ選手が集まる名門です。", strong: "上位を狙える実業団チーム。", mid: "中堅の実業団チーム。", weak: "駅伝の出場権を争う中堅チーム。", club: "地元企業に勤めながら市民クラブで走る道。実業団駅伝には出ません。" }
+};
+function offerCity(pid) { var c = SCHOOLDATA[pid].cities; return c[Math.floor(R() * c.length)]; }
+function uniNameFor(pid, tier) {
+  var taken = {}; for (var q = 1; q <= 35; q++) taken[ORIG.daikijo[q][0]] = 1;
+  for (var tries = 0; tries < 30; tries++) {
+    var suf = tier === "elite" || tier === "strong" ? ["大", "学院大", "体育大"][Math.floor(R() * 3)] : ["大", "経済大", "工業大", "学院大", "産業大"][Math.floor(R() * 5)];
+    var n = offerCity(pid) + suf; if (!taken[n]) return n;
+  }
+  return offerCity(pid) + "総合大";
+}
+function mkOffer(nx, o, b) {
+  o.ed = nx; o.env = TIER_ENV[o.tier] != null ? TIER_ENV[o.tier] : 0;
+  if (o.noek) o.tier = o.tier || "weak";
+  o.hint = fitHint(b, o.env);
+  return o;
+}
+function genOffers(nx) {
+  var b = G.buin[G.P], S = achievementPts(G.ed), n = nScoutOffers(S), offers = [], home = G.homePref || G.prefId, q;
+  if (nx === "kou") {
+    var cand = [];
+    for (q = 1; q <= 47; q++) if (PREFDATA[q].ekiHrank <= 30) cand.push(q);
+    cand.sort(function (a, c) { return PREFDATA[a].ekiH - PREFDATA[c].ekiH; });
+    var med = []; for (q = 1; q <= 47; q++) med.push(PREFDATA[q].ekiH);
+    med.sort(function (a, c) { return a - c; }); var m0 = med[23];
+    cand = cand.slice(0, Math.max(6, Math.min(cand.length, 30 - Math.round(S * 1.2))));
+    while (offers.length < n && cand.length) {
+      var pi = cand.splice(Math.floor(R() * cand.length), 1)[0], P = PREFDATA[pi];
+      var boost = Math.max(0, Math.min(70, Math.round(80 * (m0 - P.ekiH) / 300)));
+      var tier = boost >= 50 ? "elite" : boost >= 30 ? "strong" : "mid";
+      offers.push(mkOffer(nx, { kind: "scout", pref: pi, school: fuzzSchool(P.ekiHteam) + "高", tier: tier, boost: boost, rank: P.ekiHrank, blurb: BLURB.kou[tier] }, b));
+    }
+    offers.sort(function (a, c) { return a.rank - c.rank; });
+    var pub = localSchoolNames(home, "kou", 40).filter(function (x) { return x.indexOf("虚") < 0 && x.indexOf("偽") < 0; });
+    offers.push(mkOffer(nx, { kind: "open", pref: home, school: pub[Math.floor(R() * Math.min(10, pub.length))], tier: "weak", boost: -15, blurb: BLURB.kou.weak, label: "地元の公立校" }, b));
+    offers.push(mkOffer(nx, { kind: "open", pref: home, school: pub[10 + Math.floor(R() * Math.min(10, pub.length - 10))], tier: "mid", boost: 0, blurb: BLURB.kou.mid, label: "地元の中堅校（一般入試）", def: true }, b));
+  } else if (nx === "dai") {
+    var tiers = [["elite", 2 + Math.floor(R() * 2), 60], ["strong", 4 + Math.floor(R() * 2), 40], ["mid", 7 + Math.floor(R() * 3), 20], ["mid", 9 + Math.floor(R() * 3), 12]];
+    var used = {};
+    for (var k = 0; k < n; k++) {
+      var tr = tiers[Math.max(0, Math.min(3, 3 - Math.floor(S / 6) + k))]; // 実績が高いほど上位校から
+      var pr = 1 + Math.floor(R() * 47);
+      offers.push(mkOffer(nx, { kind: "scout", pref: pr, school: uniNameFor(pr, tr[0]), tier: tr[0], boost: tr[2], seed: tr[1], blurb: BLURB.dai[tr[0]] }, b));
+    }
+    offers.sort(function (a, c) { return a.seed - c.seed; });
+    var pr1 = 1 + Math.floor(R() * 47), pr2 = 1 + Math.floor(R() * 47), pr3 = 1 + Math.floor(R() * 47);
+    offers.push(mkOffer(nx, { kind: "open", pref: pr1, school: uniNameFor(pr1, "weak"), tier: "weak", boost: 0, seed: 14, blurb: BLURB.dai.weak, label: "一般入試で入れる1部の大学", def: true }, b));
+    offers.push(mkOffer(nx, { kind: "open", pref: pr2, school: uniNameFor(pr2, "weak"), tier: "weak", boost: -10, noEkiden: true, blurb: BLURB.dai.noek, label: "駅伝部のない大学（一般入試）" }, b));
+    offers.push(mkOffer(nx, { kind: "open", pref: pr3, school: offerCity(pr3) + "陸上クラブ", tier: "club", boost: -20, noEkiden: true, blurb: BLURB.dai.club, label: "駅伝に出ない陸上クラブ" }, b));
+  } else if (nx === "sha") {
+    var names = shuffled(TEAMNAMES.sha), tt = [["elite", 60], ["strong", 40], ["mid", 20], ["mid", 12]];
+    for (var k2 = 0; k2 < n; k2++) {
+      var tr2 = tt[Math.max(0, Math.min(3, 3 - Math.floor(S / 6) + k2))];
+      offers.push(mkOffer(nx, { kind: "scout", pref: G.prefId, school: names[k2], tier: tr2[0], boost: tr2[1], blurb: BLURB.sha[tr2[0]] }, b));
+    }
+    offers.sort(function (a, c) { return c.boost - a.boost; });
+    offers.push(mkOffer(nx, { kind: "open", pref: G.prefId, school: defaultTeamName("sha"), tier: "weak", boost: 0, blurb: BLURB.sha.weak, label: "一般応募で入れる実業団", def: true }, b));
+    offers.push(mkOffer(nx, { kind: "open", pref: G.prefId, school: offerCity(1 + Math.floor(R() * 47)) + "市民ランナーズ", tier: "club", boost: -20, noEkiden: true, blurb: BLURB.sha.club, label: "駅伝に出ない市民クラブ" }, b));
+  }
   return offers;
 }
-// offerIdx: -1 または未指定＝地元（同じ県）で進学。0以上＝スカウトを受けて移籍
+function defaultOfferIdx(offers) { for (var k = 0; k < offers.length; k++) if (offers[k].def) return k; return Math.max(0, offers.length - 1); }
+// offerIdx: -1 または未指定＝自分から入れる標準の道（地元の中堅校など）。0以上＝G.offers の選択肢
 function proceedEdition(teamName, offerIdx) {
   var ed = G.pendingEdition; if (!ed) return;
   G.pendingEdition = null;
-  var me = G.buin[G.P], boost = 0, offer = (offerIdx >= 0 && G.offers) ? G.offers[offerIdx] : null;
-  if (offer) { G.prefId = offer.pref; boost = offer.boost; if (!teamName) teamName = offer.school; }
+  if (!G.offers || !G.offers.length) { G.offers = genOffers(ed); }
+  var offers = G.offers, me = G.buin[G.P];
+  var o = offers[(offerIdx >= 0 && offerIdx < offers.length) ? offerIdx : defaultOfferIdx(offers)];
+  if (o.pref) G.prefId = o.pref;
   G.offers = null;
-  startEdition(ed, me, teamName || defaultTeamName(ed), boost);
+  startEdition(ed, me, teamName || o.school || defaultTeamName(ed), o.boost || 0, { noEkiden: o.noEkiden, env: o.env, seed: o.seed });
 }
 function defaultTeamName(ed) {
   return { chu: "桜ヶ丘中", kou: prefName(G.prefId) + "青葉高", dai: "東都大", sha: "ひとり製作所" }[ed];
