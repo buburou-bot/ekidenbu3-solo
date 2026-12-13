@@ -58,7 +58,8 @@ const ekikuka = [0,8,6,7,7,8,7,7,7,7,7,10,6,7,6,9,8,0,8];
 const kuropt = [0,50,40,35,30,25,20,17,14,11,8,5,5,5,5,5,2,2,2,2,2,0];
 const koremoji = [0,"自由","リハ","スピ","スタ","精神","上り","下り"];
 const sijimoji = ["フリー","飛ばせ","普通に","抑えろ"];
-const menurot = ["","スピ１","スピ２","スピ３","スピ４","スタ１","スタ２","スタ３","スタ４","精神１","精神２","精神３","精神４"];
+// Round 17: 強度は各種目 1〜8（旧の 1〜4 が 5〜8）
+const menurot = (function () { var a = [""], t = ["スピ", "スタ", "精神"], d = "１２３４５６７８"; for (var i = 0; i < 3; i++) for (var j = 0; j < 8; j++) a.push(t[i] + d[j]); return a; })();
 const ikamenba = ["","1500a","1500b","1500c","5000a","5000b","5000c","10000a","10000b","10000c","ハーフa","ハーフb","ハーフc"];
 const ikamena = ["","1500","5000","10000","ハーフ"];
 const sittai = [0,0.99,0.99,1,1,1,1.01,1.01,1.01,1.02,1.02,1.02,1.04,1.04,1.04,1.08,1.16];
@@ -311,10 +312,20 @@ function growMultOf(i) { return ((i === G.P && G.growMult) ? G.growMult : 1) * c
 // 成長曲線（Round 12）: 本人ごとの「伸びる時期」。curveGain は練習の伸びにかける倍率（logic_game.js の growthCurve 参照。曲線のない部員は 1）
 
 // ---------------- 練習（原作 frame15 itigun / nigun） ----------------
+// Round 17: 強度は各種目 1〜8（reb = 種目×8 + 強度、1〜24。種目 0スピード 1スタミナ 2精神力）。
+//   これまでの強度 1〜4 は、そのまま 5〜8 になった（式も値も原作のまま）。1〜4 は新しい軽い強度で、同じ式の形のまま目標値と基礎疲労を下げて延長した。
+//   伸び ∝ 目標値との差 /5（0〜60）、疲労 ∝ 基礎疲労 − 0.6 + 差/10 …（原作どおり）
+//                     強度:   1      2      3      4     |  5     6     7     8   ← 原作の 1〜4
+var TRAIN_T    = [-430, -330, -200,    0,   280,  380,  480,  580]; // 目標値（原作 itigun: 280/380/480/580）
+var TRAIN_FAT  = [   0, 0.25,  0.5, 0.75,    1,    2,    3,    3];   // 基礎疲労（原作 matahue: 1/2/3/3）
+var TRAIN_FAT2 = [   0,    0,    0,    0,    0,    1,    2,    3];   // 2軍（原作 matahue2: 0/1/2/3）。いまは使わない
+function rebType(r) { return Math.floor((r - 1) / 8); }
+function rebLv(r) { return (r - 1) % 8 + 1; }
+function oldRebToNew(r) { return r >= 1 && r <= 12 ? Math.floor((r - 1) / 4) * 8 + (r - 1) % 4 + 5 : r; } // 旧セーブ：旧の強度 k → 新しい k+4
 function itigun(i, rebanda) {
   var b = G.buin[i];
-  var st = Math.floor((rebanda - 1) / 4) + 11;
-  berut = Math.floor(((rebanda - 1) % 4 * 100 + 280 - b[st]) / 5);
+  var st = rebType(rebanda) + 11, L = rebLv(rebanda) - 1;
+  berut = Math.floor((TRAIN_T[L] - b[st]) / 5);
   var berut2 = berut < 0 ? 0 : (berut > 60 ? 60 : berut);
   if (b[57] == 0) berut2 = Math.floor(berut2 / 3);
   b[st] = b[st] + berut2 * growMultOf(i) / 100;
@@ -326,18 +337,18 @@ function itigun(i, rebanda) {
     }
   }
   for (var k = 11; k <= 13; k++) {
-    if (b[k] < (rebanda - 1) % 4 * 100 + 150) {
+    if (b[k] < TRAIN_T[L] - 130) { // 原作: (強度-1)×100 + 150
       if (b[k] < b[st] - 50) b[k] += Math.floor(berut2 / 5) / 100 * catchUpMult(b);
     }
   }
-  mahiro = matahue[rebanda] - 0.6 + berut / 10;
+  mahiro = TRAIN_FAT[L] - 0.6 + berut / 10;
   if (mahiro > 5) mahiro = Math.ceil(mahiro * 3 - 10); else mahiro = Math.ceil(mahiro);
   b[21] += mahiro;
 }
 function nigun(i, rebanda) {
   var b = G.buin[i];
-  var st = Math.floor((rebanda - 1) / 4) + 11;
-  berut = Math.floor(((rebanda - 1) % 4 * 100 + 180 - b[st]) / 5);
+  var st = rebType(rebanda) + 11, L = rebLv(rebanda) - 1;
+  berut = Math.floor((TRAIN_T[L] - 100 - b[st]) / 5);
   var berut2 = berut < 0 ? 0 : (berut > 60 ? 60 : berut);
   if (b[57] == 0) berut2 = Math.floor(berut2 / 3);
   b[st] = b[st] + berut2 * growMultOf(i) / 100;
@@ -345,22 +356,25 @@ function nigun(i, rebanda) {
     if (R() < 0.05) { b[st] = b[st] + berut2 * 2 * curveGain(b) / 100; b[18] += 5; }
   }
   for (var k = 11; k <= 13; k++) {
-    if (b[k] < (rebanda - 1) % 4 * 100 + 50) {
+    if (b[k] < TRAIN_T[L] - 230) {
       if (b[k] < b[st] - 50) b[k] += Math.floor(berut2 / 5) / 100 * catchUpMult(b);
     }
   }
-  mahiro = matahue2[rebanda] - 0.6 + berut / 10;
+  mahiro = TRAIN_FAT2[L] - 0.6 + berut / 10;
   if (mahiro > 5) mahiro = Math.ceil(mahiro * 3 - 10); else mahiro = Math.ceil(mahiro);
   b[21] += mahiro;
 }
-// 原作ボタン(スタ2〜4, 精神1〜4)を直接押した時だけ加算される追加疲労  [1軍の定数, 2軍の定数]
-var EXTRA_FATIGUE = { 6: [2, 1], 7: [3, 2], 8: [3, 3], 9: [1, 0], 10: [2, 1], 11: [3, 2], 12: [3, 3] };
+// 原作ボタン(スタ2〜4, 精神1〜4)を直接押した時だけ加算される追加疲労  [1軍の定数, 2軍の定数]。旧の強度 → 新の強度（+4）に対応させてある。新しい強度 1〜4 には追加疲労はない
+var EXTRA_FATIGUE = {};
+(function () { var o = { 6: [2, 1], 7: [3, 2], 8: [3, 3], 9: [1, 0], 10: [2, 1], 11: [3, 2], 12: [3, 3] }; for (var r in o) EXTRA_FATIGUE[oldRebToNew(+r)] = o[r]; })();
 function extraFatigue(i, rebanda, gun) {
   var e = EXTRA_FATIGUE[rebanda]; if (!e) return;
   mahiro = Math.ceil(e[gun - 1] + berut / 10);
   if (mahiro > 5) mahiro = mahiro * 3 - 10;
   G.buin[i][21] += mahiro;
 }
+// コーチが部員に付ける強度（1〜8）：目標値との差が 300 以内（＝伸びが上限の 60 以内）でいちばん高い強度。能力 −20 以上では原作の「floor((能力+20)/100)+1」の 4 を足したものと同じ
+function autoLevel(stat) { var lv = 1; for (var L = 0; L < 8; L++) if (TRAIN_T[L] - stat <= 300) lv = L + 1; return lv; }
 
 // ---------------- 原作 frame16 rezohantei ----------------
 function rezohantei(i, rebanda) {
@@ -372,13 +386,13 @@ function rezohantei(i, rebanda) {
       var aert = R() / Math.max(b[74] ? 0.005 : 0.05, Math.min(2, curveGain(b))); // 曲線のある選手は、頭打ちのあと（倍率ほぼ0）は上限もほぼ伸びない // 能力の上限が伸びる（5%）・上限まで一気に伸びる（5%）確率も、伸びる時期かどうかで変わる
       if (mahiro > 5) {
         if (aert < 0.05) {
-          if (b[57] < 5) { if (b[14] < 400) b[14] += 5; else b[14] += 2; }
-          else if (b[57] < 9) { if (b[15] < 400) b[15] += 5; else b[15] += 2; }
+          if (rebType(b[57]) === 0) { if (b[14] < 400) b[14] += 5; else b[14] += 2; }
+          else if (rebType(b[57]) === 1) { if (b[15] < 400) b[15] += 5; else b[15] += 2; }
           else if (b[16] < 400) b[16] += 5; else b[16] += 2;
         } else if (aert < 0.1) {
           var karita;
-          if (b[57] < 5) { karita = Math.floor(b[14] - b[11] - matOff(b)); b[11] += karita / 100; }
-          else if (b[57] < 9) { karita = Math.floor(b[15] - b[12] - matOff(b)); b[12] += karita / 100; }
+          if (rebType(b[57]) === 0) { karita = Math.floor(b[14] - b[11] - matOff(b)); b[11] += karita / 100; }
+          else if (rebType(b[57]) === 1) { karita = Math.floor(b[15] - b[12] - matOff(b)); b[12] += karita / 100; }
           else { karita = Math.floor(b[16] - b[13] - matOff(b)); b[11] += karita / 100; } // 原作どおり(精神→スピに加算)。Round 14: 差は「大人基準の能力」（未成熟の差し引き分を戻した値）と上限の差
         }
       }
@@ -546,7 +560,7 @@ function herasiire() {
       if (b[30] == 2) b[19]--;
       if (b[19] < 1) { b[18] = 110; if (K[15] == 1) b[28] = 1; if (K[16] == 1) b[30] = b[29]; }
     }
-    b[57] = 21;
+    b[57] = 99; // 大会翌日：どの練習メニューとも違う印（Round 17 で 21 から変更。新しい強度の番号と重ならないように）
   }
 }
 
@@ -965,6 +979,7 @@ var PEAK_MIX = { // [確率, 中心, ばらつき, 下限, 上限]  P は中1の
   2: [[0.14, 4.9, 0.5, 3.8, 5.6], [0.42, 7.8, 1.1, 6.0, 9.6], [0.44, 12.5, 1.8, 9.8, 16.5]],
   3: [[0.05, 5.0, 0.4, 4.2, 5.6], [0.25, 8.3, 0.9, 6.5, 9.8], [0.70, 13.0, 1.8, 10.0, 17.0]]
 };
+var CURVE_KSCALE = 0.85; // Round 17: 練習の強度が増え、中学でも疲れずに練習できるようになった分の伸びすぎを抑える（全体の倍率）
 var PEAK_K = { 1: 1.0, 2: 1.0, 3: 1.04 }; // タイプ別の伸びの大きさの補正（晩成はわずかに大きく：晩成が単に損にならないように）
 function rollPeak(typ) {
   var mix = PEAK_MIX[typ], u = R(), acc = 0;
@@ -985,7 +1000,7 @@ function rollCurve(typ, t0) {
   c.w = 0.7 + 0.09 * P + R() * 0.3;
   c.A = P < 6 ? 2.4 + R() * 1.2 : (P < 10 ? 1.6 + R() * 0.9 : 2.2 + R() * 1.4);
   c.f0 = P < 6 ? 0.35 + R() * 0.2 : (P < 10 ? 0.55 + R() * 0.25 : 0.25 + R() * 0.15);
-  c.k = PEAK_K[typ] * (P < 6 ? 2.3 : (P < 10 ? 1.35 : 1.25)); // ピークが早いほど短い期間で伸びきるので、倍率を大きく
+  c.k = CURVE_KSCALE * PEAK_K[typ] * (P < 6 ? 2.3 : (P < 10 ? 1.35 : 1.25)); // ピークが早いほど短い期間で伸びきるので、倍率を大きく
   c.s = P - 0.2; c.r = 0.0 + R() * 0.05; // ピークのころに伸びが止まる
   c.dp = Math.max(P + 0.5, 5.3) + R() * 0.3; c.td = c.dp; // 高校でピークの人は、高校のあいだは落とさず大学から落とす
   c.dr = 80 + R() * 20; // 衰えの速さ（能力値/年・各種目）。大学以降は同じ能力でも記録が出やすいので、ピーク後はしっかり落とす
@@ -1207,13 +1222,14 @@ function eventLabel(e) {
 }
 // 旧バージョンのセーブ（ver<3）を現行仕様へ。日程（記録会の種目・2種目日）を作り直し、学校名の候補も県内の学校に入れ替える
 function migrateSave(g) {
-  if (g.ver >= 8) return g;
+  if (g.ver >= 9) return g;
   if (g.ver < 3 || g.ver == null) g = migrateSave3(g);
   if (g.ver < 4) g = migrateSave4(g);
   if (g.ver < 5) g = migrateSave5(g);
   if (g.ver < 6) g = migrateSave6(g);
   if (g.ver < 7) g = migrateSave7(g);
-  return migrateSave8(g);
+  if (g.ver < 8) g = migrateSave8(g);
+  return migrateSave9(g);
 }
 // Round 14（ver 7）: 学年補正（タイムの倍率）をやめ、中学・高校の選手は「未成熟の分」だけ能力を下げる方式に。
 //   中学・高校のセーブ：成長曲線のある選手から、いまの時点の未成熟分 D(t) を差し引く（旧・学年補正とほぼ同じだけタイムが遅い状態になり、そこから成熟で戻る）。
@@ -1221,6 +1237,13 @@ function migrateSave(g) {
 function migrateSave7(g) {
   G = g; g.ver = 7;
   ensureGrowAll();
+  return G;
+}
+// Round 17（ver 9）: 練習の強度が 1〜8 になった（旧の 1〜4 → 新の 5〜8）。ローテの設定と「直前の練習」の番号を読み替える
+function migrateSave9(g) {
+  G = g; g.ver = 9;
+  [g.kihon, g.coachKihon].forEach(function (K) { if (K) for (var k = 26; k <= 30; k++) if (K[k] >= 1 && K[k] <= 12) K[k] = oldRebToNew(K[k]); });
+  (g.buin || []).forEach(function (b) { if (b) { if (b[57] === 21) b[57] = 99; else if (b[57] >= 1 && b[57] <= 12) b[57] = oldRebToNew(b[57]); } });
   return G;
 }
 // Round 16（ver 8）: 中学の強さ（chuTier）。旧セーブは、これまでのとおり中堅（mid）とする（能力は変えない）
@@ -1283,7 +1306,7 @@ function dayOrd(d) { return d >= 91 ? d - 91 : d + 274; }
 // ---------------- 新規ゲーム ----------------
 function newGame(sei, mei, school, prefId) {
   G = {
-    ver: 8, baseYear: 2027, jnc: {}, worldSel: {}, worldHist: [], recent: {}, ed: "chu", edYear: 1, year: 1, day: 91, N: 0, P: 0, buin: [null],
+    ver: 9, baseYear: 2027, jnc: {}, worldSel: {}, worldHist: [], recent: {}, ed: "chu", edYear: 1, year: 1, day: 91, N: 0, P: 0, buin: [null],
     kihon: [], coachKihon: [], teamName: school || "桜ヶ丘中", career: [],
     hist: [], reki: {}, kukanRec: {}, log: [], qual: {}, entries: {}, pref: {},
     coachPtr: 0, sched: [], pool: [], dai: null, ended: false, lastNY: 0, uid: 1,
@@ -1294,7 +1317,7 @@ function newGame(sei, mei, school, prefId) {
   G.kihon[19] = 5; G.kihon[21] = 4; G.kihon[22] = 6;
   // 自分の設定（初期値：ケガをしたら自動でリハビリ・休み、治ったら自動復帰。設定画面で変更可）
   G.kihon[14] = 1; G.kihon[15] = 1; G.kihon[16] = 1; G.kihon[17] = 1; G.kihon[18] = 1;
-  G.kihon[25] = 1; G.kihon[26] = 1; G.kihon[27] = 5; G.kihon[28] = 9; G.kihon[29] = 2; G.kihon[30] = 6;
+  G.kihon[25] = 1; G.kihon[26] = 1; G.kihon[27] = 9; G.kihon[28] = 17; G.kihon[29] = 2; G.kihon[30] = 10; // Round 17: ローテの初期値はスピ１・スタ１・精神１・スピ２・スタ２（軽い強度。中1でも疲労がたまりにくい）
   // 監督（チームメイト用）設定：ケガ時は自動でリハビリ・休み、治れば自動復帰
   G.coachKihon[15] = 1; G.coachKihon[16] = 1; G.coachKihon[17] = 1; G.coachKihon[18] = 1; G.coachKihon[20] = 8; G.coachKihon[22] = 5;
   var p = makePlayer(sei, mei);
@@ -1308,11 +1331,10 @@ function newGame(sei, mei, school, prefId) {
 function coachTypeToday() { // 監督の種目ローテ：スピ→スタ→精神→スタ→スピ
   return [0, 1, 2, 1, 0][G.coachPtr % 5];
 }
-function coachMenuFor(i) { // その部員の今の能力に合った強度（1〜4）を選ぶ
+function coachMenuFor(i) { // その部員の今の能力に合った強度（1〜8）を選ぶ（Round 17：能力が低い選手には新しい軽い強度）
   var typ = coachTypeToday();
   var st = 11 + typ;
-  var lv = Math.max(1, Math.min(4, Math.floor((G.buin[i][st] + 20) / 100) + 1));
-  return { type: "menu", reb: typ * 4 + lv };
+  return { type: "menu", reb: typ * 8 + autoLevel(G.buin[i][st]) };
 }
 // opt: { noEkiden: 駅伝に出ない進路, env: 環境の強さ（-1の少人数・自由 〜 +1の強豪）, seed: 大学の1部順位 }
 function startEdition(ed, player, teamName, boost, opt) {
@@ -1367,7 +1389,7 @@ function initLeague(seed) {
 function teamName36(t) { return t === 36 ? G.teamName : ORIG.daikijo[t][0]; }
 
 // ---------------- 1日の練習 ----------------
-// menu: { type:"rote" } | { type:"menu", reb:1..12 } | { type:"rest" }
+// menu: { type:"rote" } | { type:"menu", reb:1..24 } | { type:"rest" }
 function isCoachRestDay() {
   var next = nextEvent(true);
   return G.day % 7 === 0 || (next && next.daysTo === 1);
@@ -2228,12 +2250,13 @@ function fitHint(b, env) { // 数値を出さない、雰囲気だけのひと�
 var TIER_ENV = { elite: 1, strong: 0.6, mid: 0, weak: -0.6, club: -1 };
 var TIER_BOOST = { elite: 60, strong: 40, mid: 20 };
 // Round 16: 中学の強さ（スカウトはないので、入学する中学はランダムに決まる）
+//   Round 17: 中学でも疲れずに練習できるようになり（弱い選手が軽い強度で練習する）、部員が大会の日に疲れていない分だけ全体が強くなったので、boost を一律 −110 下げて Round 16 の順位に合わせた（旧 −120/0/+150/+220）。
 //   weak 20% / mid 45% / strong 25% / elite 10%。中堅（mid）がいちばん多く、名門（elite）はめずらしい。
 var CHU_TIER = {
-  weak:   { p: 0.20, boost: -120, label: "部員の少ない中学" },
-  mid:    { p: 0.45, boost: 0,   label: "ふつうの中学" },
-  strong: { p: 0.25, boost: 150,  label: "県大会上位常連の強豪中学" },
-  elite:  { p: 0.10, boost: 220, label: "全国大会を狙う名門中学" }
+  weak:   { p: 0.20, boost: -230, label: "部員の少ない中学" },
+  mid:    { p: 0.45, boost: -110, label: "ふつうの中学" },
+  strong: { p: 0.25, boost: 40,   label: "県大会上位常連の強豪中学" },
+  elite:  { p: 0.10, boost: 110, label: "全国大会を狙う名門中学" }
 };
 var CHU_TIER_ORDER = ["weak", "mid", "strong", "elite"];
 var CHU_TIER_FORCE = null; // 検証用：決めた強さにする
@@ -2581,7 +2604,7 @@ function me() { return G.buin[G.P]; }
 function rebName(r) { return menurot[r]; }
 
 // ---------------- 保存 ----------------
-function packSave() { return { ver: 8, G: G, uidSeq: uidSeq, at: new Date().toLocaleString("ja-JP") }; }
+function packSave() { return { ver: 9, G: G, uidSeq: uidSeq, at: new Date().toLocaleString("ja-JP") }; }
 function saveSlot(n) {
   if (UI.scr !== "game") return false;
   try { localStorage.setItem(SAVE_KEY + n, JSON.stringify(packSave())); return true; } catch (e) { alert("保存できませんでした：" + e); return false; }
@@ -2595,7 +2618,7 @@ function loadSlot(n) {
   if (!s) return;
   try {
     var d = JSON.parse(s); G = d.G; uidSeq = d.uidSeq || 1000; EK = null;
-    if (G.ver == null || G.ver < 8) migrateSave(G); else refreshWorldEvents();
+    if (G.ver == null || G.ver < 9) migrateSave(G); else refreshWorldEvents();
     ensureGrowAll();
     UI.scr = "game"; UI.tab = "main"; UI.race = null; UI.msgs = ["ロードしました（" + d.at + "）"]; render();
   } catch (e) { alert("ロードできませんでした：" + e); }
@@ -2723,10 +2746,10 @@ function viewMain() {
     h += '<button class="b warn ' + (sel.type === "rest" ? "sel" : "") + '" onclick="UI.menu={type:\'rest\'};render()">休養日</button></div>';
     for (var s = 0; s < 3; s++) {
       h += "<div>";
-      for (var l = 1; l <= 4; l++) { var r = s * 4 + l; h += '<button class="b m ' + (sel.type === "menu" && sel.reb === r ? "sel" : "") + '" onclick="UI.menu={type:\'menu\',reb:' + r + '};render()">' + rebName(r) + "</button>"; }
+      for (var l = 1; l <= 8; l++) { var r = s * 8 + l; h += '<button class="b m ' + (sel.type === "menu" && sel.reb === r ? "sel" : "") + '" onclick="UI.menu={type:\'menu\',reb:' + r + '};render()">' + rebName(r) + "</button>"; }
       h += "</div>";
     }
-    h += '<div class="small">選択中：' + (sel.type === "rote" ? "ローテ（設定のローテ順に自動）" : sel.type === "rest" ? "休養日（疲労回復・ケガ回復）" : rebName(sel.reb) + (sel.reb % 4 === 1 ? "" : "（追加の疲労あり）")) + "</div>";
+    h += '<div class="small">選択中：' + (sel.type === "rote" ? "ローテ（設定のローテ順に自動）" : sel.type === "rest" ? "休養日（疲労回復・ケガ回復）" : rebName(sel.reb) + (EXTRA_FATIGUE[sel.reb] ? "（追加の疲労あり）" : "")) + "</div>";
     h += '<div style="margin-top:8px"><button class="b" onclick="advance(1)">1日すすめる</button><button class="b" onclick="advance(7)">7日すすめる</button><button class="b sec" onclick="advance(99)">次の大会まで</button></div>';
   }
   h += "</div>";
@@ -2870,7 +2893,7 @@ function viewSet() {
     '<p>調子バーが低い日は自動で休む：<select onchange="G.kihon[20]=+this.value">' + [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(function (v) { return '<option value="' + v + '"' + (K[20] == v ? " selected" : "") + ">" + (v === 0 ? "しない" : "調子 " + (v * 12 - 73) + " 未満") + "</option>"; }).join("") + "</select></p>" +
     '<p>故障度がこれ以上なら強制的に休み：<select onchange="G.kihon[22]=+this.value">' + [3, 4, 5, 6, 7].map(function (v) { return '<option value="' + v + '"' + (K[22] == v ? " selected" : "") + ">" + kegaaru[v] + "（" + v * 30 + "〜）</option>"; }).join("") + "</select></p></div>";
   h += '<div class="card"><h3>ローテ（1〜5番目のメニュー）</h3>';
-  for (var k = 26; k <= 30; k++) h += (k - 25) + '番 <select onchange="G.kihon[' + k + ']=+this.value">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(function (v) { return '<option value="' + v + '"' + (K[k] == v ? " selected" : "") + ">" + menurot[v] + "</option>"; }).join("") + "</select>　";
+  for (var k = 26; k <= 30; k++) h += (k - 25) + '番 <select onchange="G.kihon[' + k + ']=+this.value">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24].map(function (v) { return '<option value="' + v + '"' + (K[k] == v ? " selected" : "") + ">" + menurot[v] + "</option>"; }).join("") + "</select>　";
   h += '<p class="small">ローテは原作と同じく、追加疲労なしでメニューを順に回します。次は ' + (K[25]) + " 番目。</p></div>";
   return h;
 }

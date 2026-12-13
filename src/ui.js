@@ -21,7 +21,7 @@ function me() { return G.buin[G.P]; }
 function rebName(r) { return menurot[r]; }
 
 // ---------------- 保存 ----------------
-function packSave() { return { ver: 8, G: G, uidSeq: uidSeq, at: new Date().toLocaleString("ja-JP") }; }
+function packSave() { return { ver: 9, G: G, uidSeq: uidSeq, at: new Date().toLocaleString("ja-JP") }; }
 function saveSlot(n) {
   if (UI.scr !== "game") return false;
   try { localStorage.setItem(SAVE_KEY + n, JSON.stringify(packSave())); return true; } catch (e) { alert("保存できませんでした：" + e); return false; }
@@ -35,7 +35,7 @@ function loadSlot(n) {
   if (!s) return;
   try {
     var d = JSON.parse(s); G = d.G; uidSeq = d.uidSeq || 1000; EK = null;
-    if (G.ver == null || G.ver < 8) migrateSave(G); else refreshWorldEvents();
+    if (G.ver == null || G.ver < 9) migrateSave(G); else refreshWorldEvents();
     ensureGrowAll();
     UI.scr = "game"; UI.tab = "main"; UI.race = null; UI.msgs = ["ロードしました（" + d.at + "）"]; render();
   } catch (e) { alert("ロードできませんでした：" + e); }
@@ -163,10 +163,10 @@ function viewMain() {
     h += '<button class="b warn ' + (sel.type === "rest" ? "sel" : "") + '" onclick="UI.menu={type:\'rest\'};render()">休養日</button></div>';
     for (var s = 0; s < 3; s++) {
       h += "<div>";
-      for (var l = 1; l <= 4; l++) { var r = s * 4 + l; h += '<button class="b m ' + (sel.type === "menu" && sel.reb === r ? "sel" : "") + '" onclick="UI.menu={type:\'menu\',reb:' + r + '};render()">' + rebName(r) + "</button>"; }
+      for (var l = 1; l <= 8; l++) { var r = s * 8 + l; h += '<button class="b m ' + (sel.type === "menu" && sel.reb === r ? "sel" : "") + '" onclick="UI.menu={type:\'menu\',reb:' + r + '};render()">' + rebName(r) + "</button>"; }
       h += "</div>";
     }
-    h += '<div class="small">選択中：' + (sel.type === "rote" ? "ローテ（設定のローテ順に自動）" : sel.type === "rest" ? "休養日（疲労回復・ケガ回復）" : rebName(sel.reb) + (sel.reb % 4 === 1 ? "" : "（追加の疲労あり）")) + "</div>";
+    h += '<div class="small">選択中：' + (sel.type === "rote" ? "ローテ（設定のローテ順に自動）" : sel.type === "rest" ? "休養日（疲労回復・ケガ回復）" : rebName(sel.reb) + (EXTRA_FATIGUE[sel.reb] ? "（追加の疲労あり）" : "")) + "</div>";
     h += '<div style="margin-top:8px"><button class="b" onclick="advance(1)">1日すすめる</button><button class="b" onclick="advance(7)">7日すすめる</button><button class="b sec" onclick="advance(99)">次の大会まで</button></div>';
   }
   h += "</div>";
@@ -310,7 +310,7 @@ function viewSet() {
     '<p>調子バーが低い日は自動で休む：<select onchange="G.kihon[20]=+this.value">' + [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(function (v) { return '<option value="' + v + '"' + (K[20] == v ? " selected" : "") + ">" + (v === 0 ? "しない" : "調子 " + (v * 12 - 73) + " 未満") + "</option>"; }).join("") + "</select></p>" +
     '<p>故障度がこれ以上なら強制的に休み：<select onchange="G.kihon[22]=+this.value">' + [3, 4, 5, 6, 7].map(function (v) { return '<option value="' + v + '"' + (K[22] == v ? " selected" : "") + ">" + kegaaru[v] + "（" + v * 30 + "〜）</option>"; }).join("") + "</select></p></div>";
   h += '<div class="card"><h3>ローテ（1〜5番目のメニュー）</h3>';
-  for (var k = 26; k <= 30; k++) h += (k - 25) + '番 <select onchange="G.kihon[' + k + ']=+this.value">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(function (v) { return '<option value="' + v + '"' + (K[k] == v ? " selected" : "") + ">" + menurot[v] + "</option>"; }).join("") + "</select>　";
+  for (var k = 26; k <= 30; k++) h += (k - 25) + '番 <select onchange="G.kihon[' + k + ']=+this.value">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24].map(function (v) { return '<option value="' + v + '"' + (K[k] == v ? " selected" : "") + ">" + menurot[v] + "</option>"; }).join("") + "</select>　";
   h += '<p class="small">ローテは原作と同じく、追加疲労なしでメニューを順に回します。次は ' + (K[25]) + " 番目。</p></div>";
   return h;
 }

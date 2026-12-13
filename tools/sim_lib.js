@@ -15,7 +15,7 @@ const POLICY = `
 function trainPolicy() {
   var b = G.buin[G.P], menu;
   if (b[21] > 40) menu = { type: 'rest' };
-  else { var lo = 11; for (var q = 12; q <= 13; q++) if (b[q] < b[lo]) lo = q; var lvl = Math.max(1, Math.min(4, Math.floor((b[lo] + 20) / 100) + 1)); menu = { type: 'menu', reb: (lo - 11) * 4 + lvl }; }
+  else { var lo = 11; for (var q = 12; q <= 13; q++) if (b[q] < b[lo]) lo = q; var nw = typeof autoLevel === 'function'; var lvl = nw ? autoLevel(b[lo]) : Math.max(1, Math.min(4, Math.floor((b[lo] + 20) / 100) + 1)); menu = { type: 'menu', reb: (lo - 11) * (nw ? 8 : 4) + lvl }; }
   if (b[18] >= 120) b[30] = 2; else { var lc = 14; for (var q2 = 15; q2 <= 16; q2++) if (b[q2] < b[lc]) lc = q2; b[30] = lc - 11; }
   return menu;
 }

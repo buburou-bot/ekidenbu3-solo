@@ -354,12 +354,13 @@ function fitHint(b, env) { // 数値を出さない、雰囲気だけのひと�
 var TIER_ENV = { elite: 1, strong: 0.6, mid: 0, weak: -0.6, club: -1 };
 var TIER_BOOST = { elite: 60, strong: 40, mid: 20 };
 // Round 16: 中学の強さ（スカウトはないので、入学する中学はランダムに決まる）
+//   Round 17: 中学でも疲れずに練習できるようになり（弱い選手が軽い強度で練習する）、部員が大会の日に疲れていない分だけ全体が強くなったので、boost を一律 −110 下げて Round 16 の順位に合わせた（旧 −120/0/+150/+220）。
 //   weak 20% / mid 45% / strong 25% / elite 10%。中堅（mid）がいちばん多く、名門（elite）はめずらしい。
 var CHU_TIER = {
-  weak:   { p: 0.20, boost: -120, label: "部員の少ない中学" },
-  mid:    { p: 0.45, boost: 0,   label: "ふつうの中学" },
-  strong: { p: 0.25, boost: 150,  label: "県大会上位常連の強豪中学" },
-  elite:  { p: 0.10, boost: 220, label: "全国大会を狙う名門中学" }
+  weak:   { p: 0.20, boost: -230, label: "部員の少ない中学" },
+  mid:    { p: 0.45, boost: -110, label: "ふつうの中学" },
+  strong: { p: 0.25, boost: 40,   label: "県大会上位常連の強豪中学" },
+  elite:  { p: 0.10, boost: 110, label: "全国大会を狙う名門中学" }
 };
 var CHU_TIER_ORDER = ["weak", "mid", "strong", "elite"];
 var CHU_TIER_FORCE = null; // 検証用：決めた強さにする

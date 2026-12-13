@@ -73,13 +73,14 @@ function eventLabel(e) {
 }
 // 旧バージョンのセーブ（ver<3）を現行仕様へ。日程（記録会の種目・2種目日）を作り直し、学校名の候補も県内の学校に入れ替える
 function migrateSave(g) {
-  if (g.ver >= 8) return g;
+  if (g.ver >= 9) return g;
   if (g.ver < 3 || g.ver == null) g = migrateSave3(g);
   if (g.ver < 4) g = migrateSave4(g);
   if (g.ver < 5) g = migrateSave5(g);
   if (g.ver < 6) g = migrateSave6(g);
   if (g.ver < 7) g = migrateSave7(g);
-  return migrateSave8(g);
+  if (g.ver < 8) g = migrateSave8(g);
+  return migrateSave9(g);
 }
 // Round 14（ver 7）: 学年補正（タイムの倍率）をやめ、中学・高校の選手は「未成熟の分」だけ能力を下げる方式に。
 //   中学・高校のセーブ：成長曲線のある選手から、いまの時点の未成熟分 D(t) を差し引く（旧・学年補正とほぼ同じだけタイムが遅い状態になり、そこから成熟で戻る）。
@@ -87,6 +88,13 @@ function migrateSave(g) {
 function migrateSave7(g) {
   G = g; g.ver = 7;
   ensureGrowAll();
+  return G;
+}
+// Round 17（ver 9）: 練習の強度が 1〜8 になった（旧の 1〜4 → 新の 5〜8）。ローテの設定と「直前の練習」の番号を読み替える
+function migrateSave9(g) {
+  G = g; g.ver = 9;
+  [g.kihon, g.coachKihon].forEach(function (K) { if (K) for (var k = 26; k <= 30; k++) if (K[k] >= 1 && K[k] <= 12) K[k] = oldRebToNew(K[k]); });
+  (g.buin || []).forEach(function (b) { if (b) { if (b[57] === 21) b[57] = 99; else if (b[57] >= 1 && b[57] <= 12) b[57] = oldRebToNew(b[57]); } });
   return G;
 }
 // Round 16（ver 8）: 中学の強さ（chuTier）。旧セーブは、これまでのとおり中堅（mid）とする（能力は変えない）
@@ -149,7 +157,7 @@ function dayOrd(d) { return d >= 91 ? d - 91 : d + 274; }
 // ---------------- 新規ゲーム ----------------
 function newGame(sei, mei, school, prefId) {
   G = {
-    ver: 8, baseYear: 2027, jnc: {}, worldSel: {}, worldHist: [], recent: {}, ed: "chu", edYear: 1, year: 1, day: 91, N: 0, P: 0, buin: [null],
+    ver: 9, baseYear: 2027, jnc: {}, worldSel: {}, worldHist: [], recent: {}, ed: "chu", edYear: 1, year: 1, day: 91, N: 0, P: 0, buin: [null],
     kihon: [], coachKihon: [], teamName: school || "桜ヶ丘中", career: [],
     hist: [], reki: {}, kukanRec: {}, log: [], qual: {}, entries: {}, pref: {},
     coachPtr: 0, sched: [], pool: [], dai: null, ended: false, lastNY: 0, uid: 1,
@@ -160,7 +168,7 @@ function newGame(sei, mei, school, prefId) {
   G.kihon[19] = 5; G.kihon[21] = 4; G.kihon[22] = 6;
   // 自分の設定（初期値：ケガをしたら自動でリハビリ・休み、治ったら自動復帰。設定画面で変更可）
   G.kihon[14] = 1; G.kihon[15] = 1; G.kihon[16] = 1; G.kihon[17] = 1; G.kihon[18] = 1;
-  G.kihon[25] = 1; G.kihon[26] = 1; G.kihon[27] = 5; G.kihon[28] = 9; G.kihon[29] = 2; G.kihon[30] = 6;
+  G.kihon[25] = 1; G.kihon[26] = 1; G.kihon[27] = 9; G.kihon[28] = 17; G.kihon[29] = 2; G.kihon[30] = 10; // Round 17: ローテの初期値はスピ１・スタ１・精神１・スピ２・スタ２（軽い強度。中1でも疲労がたまりにくい）
   // 監督（チームメイト用）設定：ケガ時は自動でリハビリ・休み、治れば自動復帰
   G.coachKihon[15] = 1; G.coachKihon[16] = 1; G.coachKihon[17] = 1; G.coachKihon[18] = 1; G.coachKihon[20] = 8; G.coachKihon[22] = 5;
   var p = makePlayer(sei, mei);
@@ -174,11 +182,10 @@ function newGame(sei, mei, school, prefId) {
 function coachTypeToday() { // 監督の種目ローテ：スピ→スタ→精神→スタ→スピ
   return [0, 1, 2, 1, 0][G.coachPtr % 5];
 }
-function coachMenuFor(i) { // その部員の今の能力に合った強度（1〜4）を選ぶ
+function coachMenuFor(i) { // その部員の今の能力に合った強度（1〜8）を選ぶ（Round 17：能力が低い選手には新しい軽い強度）
   var typ = coachTypeToday();
   var st = 11 + typ;
-  var lv = Math.max(1, Math.min(4, Math.floor((G.buin[i][st] + 20) / 100) + 1));
-  return { type: "menu", reb: typ * 4 + lv };
+  return { type: "menu", reb: typ * 8 + autoLevel(G.buin[i][st]) };
 }
 // opt: { noEkiden: 駅伝に出ない進路, env: 環境の強さ（-1の少人数・自由 〜 +1の強豪）, seed: 大学の1部順位 }
 function startEdition(ed, player, teamName, boost, opt) {
@@ -233,7 +240,7 @@ function initLeague(seed) {
 function teamName36(t) { return t === 36 ? G.teamName : ORIG.daikijo[t][0]; }
 
 // ---------------- 1日の練習 ----------------
-// menu: { type:"rote" } | { type:"menu", reb:1..12 } | { type:"rest" }
+// menu: { type:"rote" } | { type:"menu", reb:1..24 } | { type:"rest" }
 function isCoachRestDay() {
   var next = nextEvent(true);
   return G.day % 7 === 0 || (next && next.daysTo === 1);

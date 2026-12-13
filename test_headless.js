@@ -30,7 +30,7 @@ code += `
     else {
       var thr = +(process.argv[3]||40);
       if(b[21]>thr) menu={type:'rest'};
-      else { var lo=11; for(var q=12;q<=13;q++) if(b[q]<b[lo]) lo=q; var lvl=Math.max(1,Math.min(4,Math.floor((b[lo]+20)/100)+1)); menu={type:'menu', reb:(lo-11)*4+lvl}; }
+      else { var lo=11; for(var q=12;q<=13;q++) if(b[q]<b[lo]) lo=q; var lvl=autoLevel(b[lo]); menu={type:'menu', reb:(lo-11)*8+lvl}; }
       if(b[18]>=120){ b[30]=2; } else { var lc=14; for(var q2=15;q2<=16;q2++) if(b[q2]<b[lc]) lc=q2; b[30]=lc-11; }
     }
     if(b[18]>=120) G._inj=(G._inj||0)+1; G._fat=(G._fat||0)+b[21]; G._n=(G._n||0)+1; if(b[28]==0)G._g0=(G._g0||0)+1; trainDay(menu); days++;
