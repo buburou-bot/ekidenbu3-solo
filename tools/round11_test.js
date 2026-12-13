@@ -197,6 +197,6 @@ const OLD = OLDF.map(f => cp.execSync('git show 66e124e:src/' + f, { cwd: path.j
     var cnt = 0, g=0, y0 = G.year; while(g++<3000){ if(G.pendingEdition) proceedEdition(undefined, -1); if(G.nyMsg) G.nyMsg=null; var e=todaysEvent(); if(e){ playRace(e); cnt++; afterRace(); continue;} trainDay(trainPolicy()); }
     return { oldVer: oldVer, ver: G.ver, base: G.baseYear, lost: lost, hasWorld: hasWorld, cnt: cnt, y: G.year, nWorld: (G.worldHist||[]).length, announced: Object.keys(G.worldSel||{}).filter(function(k){return G.worldSel[k].final;}).length };`, oldSave);
   console.log('旧セーブ移行 ' + ed + ':', JSON.stringify(mig));
-  if (!(mig.oldVer === 3 && mig.ver === 10 && mig.base === 2027 && mig.lost.length === 0 && mig.hasWorld && mig.cnt > 20 && mig.announced >= 1)) fail('旧セーブ移行 ' + ed + ' ' + JSON.stringify(mig));
+  if (!(mig.oldVer === 3 && mig.ver === 11 && mig.base === 2027 && mig.lost.length === 0 && mig.hasWorld && mig.cnt > 20 && mig.announced >= 1)) fail('旧セーブ移行 ' + ed + ' ' + JSON.stringify(mig));
 });
 if (!process.exitCode) console.log('round11_test OK');

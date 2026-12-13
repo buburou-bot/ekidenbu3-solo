@@ -7,8 +7,9 @@ must(dBase('1500_1') === '1500' && dBase('3000_3') === '3000' && dBase('800') ==
 must(DIST_LABEL['1500_1'] === '1年1500m' && DIST_LABEL['1500_2'] === '2年1500m' && DIST_LABEL['3000_3'] === '3年3000m', '種目名');
 // --- 日程
 ['chu', 'kou', 'dai', 'sha'].forEach(function (ed) {
-  var s = buildSchedule(ed), key = { chu: 'chu_jo', kou: 'kou_kokutai', dai: 'dai_kokutai', sha: 'sha_kokutai' }[ed];
+  var s = buildSchedule(ed), key = { chu: 'chu_jo', kou: 'kou_kokutai', dai: 'dai_kokutai', sha: 'sha_nihon' }[ed];
   var ev = s.filter(function (e) { return e.key === key; });
+  if (ed === 'sha') { must(ev.length === 1 && !s.some(function (e) { return e.key === 'sha_kokutai'; }), '社会人編に国体なし'); return; }
   must(ev.length === 1 && ev[0].day === (ed === 'chu' ? 297 : 276), ed + ' の日程 ' + key);
   var same = s.filter(function (e) { return e.kind !== 'announce' && e.day === ev[0].day && e !== ev[0]; });
   must(same.length === 0, ed + ' で同じ日に別の予定 ' + same.map(function (e) { return e.kind + ':' + (e.key || e.dist); }));
@@ -80,7 +81,7 @@ must(e2.rows.some(function (x) { return x.me; }), 'JO 自分の結果が出る')
 var e1 = fj.events.filter(function (x) { return x.dist === '1500_1'; })[0], e3 = fj.events.filter(function (x) { return x.dist === '3000_3'; })[0];
 info.jo = { w1: e1.rows[0].s, w2: e2.rows[0].s, w3: e3.rows[0].s };
 // 国体
-var t5 = prefTime('kou', '5000', 2);
+var t5 = prefTime('kou', '5000', 3);
 ev = seasonOf('kou', 2, 'kou_kokutai', '5000', t5 - 100, 30); must(eventAvailable(ev), '国体 少年A 基準内');
 ev = seasonOf('kou', 1, 'kou_kokutai', '5000', t5 - 100, 30); must(!eventAvailable(ev), '国体 少年A 高1は出られない');
 ev = seasonOf('kou', 3, 'kou_kokutai', '5000', t5 + 100, 30); must(!eventAvailable(ev), '国体 少年A 基準外');
@@ -92,7 +93,7 @@ must(Dk.field.length >= 21 && Dk.field.length <= 25, '国体 少年A の出場�
 while (!Dk.done) meetPlayerRound(Mk); var fk = meetFinish(Mk), ek = fk.events[0];
 info.kokutaiA = ek.rows.slice(0, 3).map(function (x) { return x.rank + ':' + x.s; }).join(' ') + ' ... ' + ek.rows[ek.rows.length - 1].s;
 must(ek.rows.some(function (x) { return x.me; }) && fk.title.indexOf('少年A') >= 0, '国体 結果');
-['dai', 'sha'].forEach(function (ed) {
+['dai'].forEach(function (ed) {
   var key = ed + '_kokutai', ev2 = seasonOf(ed, 3, key, '5000', 84000, 30);
   must(eventAvailable(ev2), ed + ' 国体 成年 基準内(14:00)'); ev2 = seasonOf(ed, 3, key, '5000', 85000, 30); must(!eventAvailable(ev2), ed + ' 国体 成年 基準外(14:10)');
   ev2 = seasonOf(ed, 3, key, '5000', 84000, 30); var Mn = meetStart(ev2, ['5000']); must(Mn.D['5000'].field.length >= 22, ed + ' 国体 出場者数');
@@ -101,11 +102,11 @@ must(ek.rows.some(function (x) { return x.me; }) && fk.title.indexOf('少年A') 
 // --- 旧セーブ移行（ver 9 → 10）
 ['chu', 'kou', 'dai', 'sha'].forEach(function (ed) {
   newGame('試', '験', '桜ヶ丘中', 13); if (ed !== 'chu') { G.ed = ed; G.sched = buildSchedule(ed); G.entries = {}; }
-  var key = { chu: 'chu_jo', kou: 'kou_kokutai', dai: 'dai_kokutai', sha: 'sha_kokutai' }[ed];
+  var key = { chu: 'chu_jo', kou: 'kou_kokutai', dai: 'dai_kokutai', sha: 'sha_ny' }[ed]; if (ed === 'sha') return; // 社会人編の国体は Round 19 でなくした（tools/round19_test.js で確認）
   var raw = JSON.parse(JSON.stringify(G)); raw.ver = 9; raw.sched = raw.sched.filter(function (e) { return e.key !== key; });
   raw.day = 200; raw.entries = {}; raw.sched.forEach(function (e) { if (dayOrd(e.day) < dayOrd(raw.day)) raw.entries['done' + e.id] = true; });
   var gm = migrateSave(raw); var ev3 = gm.sched.filter(function (e) { return e.key === key; });
-  must(gm.ver === 10 && ev3.length === 1 && !gm.entries['done' + ev3[0].id], ed + ' 旧セーブ：これからの国体/JOが日程に入る');
+  must(gm.ver === 11 && ev3.length === 1 && !gm.entries['done' + ev3[0].id], ed + ' 旧セーブ：これからの国体/JOが日程に入る');
   var ids = {}; gm.sched.forEach(function (e) { must(!ids[e.id], ed + ' id重複'); ids[e.id] = 1; });
   must(gm.sched.every(function (e, k) { return k === 0 || gm.sched[k - 1].ord <= e.ord; }), ed + ' 日程が日付順');
   var raw2 = JSON.parse(JSON.stringify(raw)); raw2.day = 320; raw2.entries = {}; raw2.sched.forEach(function (e) { if (dayOrd(e.day) < dayOrd(raw2.day)) raw2.entries['done' + e.id] = true; });

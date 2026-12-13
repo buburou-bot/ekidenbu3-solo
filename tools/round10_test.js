@@ -6,7 +6,7 @@ var F = [];
 function must(c, m) { if (!c) F.push(m); }
 var log = [];
 // ---------- A. 種目の整理 ----------
-var ALLOW = { chu: ['800', '1500', '3000'], kou: ['800', '1500', '5000'] };
+var ALLOW = { chu: ['800', '1500', '3000'], kou: ['800', '1500', '3000', '5000'] };
 var kdays = {};
 ['chu', 'kou', 'dai', 'sha'].forEach(function (ed) {
   var s = buildSchedule(ed), ds = {}, days = 0, evs = 0, meetD = {};
@@ -215,5 +215,5 @@ const mig = run(SRC, POLICY + `G = JSON.parse(__arg); var before = G.sched.filte
   var g=0; while(g++<400){ var e=todaysEvent(); if(e){ playRace(e); afterRace(); continue;} trainDay(trainPolicy()); }
   return { before: before, bad: bad, pastDone: pastDone, day: G.day, ver: G.ver };`, oldSave);
 console.log('旧セーブ移行:', JSON.stringify(mig));
-if (!(mig.bad === 0 && mig.ver === 10 && mig.before > 0 && mig.pastDone > 0)) fail('旧セーブ移行 ' + JSON.stringify(mig));
+if (!(mig.bad === 0 && mig.ver === 11 && mig.before > 0 && mig.pastDone > 0)) fail('旧セーブ移行 ' + JSON.stringify(mig));
 console.log(process.exitCode ? 'round10_test NG' : 'round10_test OK');

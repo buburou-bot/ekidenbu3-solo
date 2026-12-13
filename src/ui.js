@@ -13,7 +13,7 @@ function condBar(b) { var v = Math.max(0, Math.min(100, condVal(b))); var col = 
 function kegaSpan(b) { var k = kegaaru[Math.max(0, Math.min(7, Math.floor(b[18] / 30)))]; return '<span style="font-weight:bold;color:#' + ("000000" + kegairo[Math.max(0, Math.min(7, Math.floor(b[18] / 30)))].toString(16)).slice(-6) + '">' + k + "</span>"; }
 function dateStr() { return yearStr(G.year) + hidukeire(G.day); }
 function pbStr(b, d) { var ix = PB_IDX[d]; var t = b[ix[0]]; if (d === "half") return t >= 35999 ? "--" : roadire(t); return t >= 599999 ? "--" : trackire(t); }
-function edDists() { return { chu: ["800", "1500", "3000"], kou: ["800", "1500", "5000"], dai: ["800", "1500", "5000", "10000", "half"], sha: ["800", "1500", "5000", "10000", "half"] }[G.ed]; }
+function edDists() { return { chu: ["800", "1500", "3000"], kou: ["800", "1500", "3000", "5000"], dai: ["800", "1500", "3000", "5000", "10000", "half"], sha: ["800", "1500", "3000", "5000", "10000", "half"] }[G.ed]; }
 function allDists() { // 中学・高校は10000m・ハーフを表示しない（出場しない種目）
   return G.ed === "chu" ? ["800", "1500", "3000"] : G.ed === "kou" ? ["800", "1500", "3000", "5000"] : ["800", "1500", "3000", "5000", "10000", "half"];
 }
@@ -21,7 +21,7 @@ function me() { return G.buin[G.P]; }
 function rebName(r) { return menurot[r]; }
 
 // ---------------- 保存 ----------------
-function packSave() { return { ver: 10, G: G, uidSeq: uidSeq, at: new Date().toLocaleString("ja-JP") }; }
+function packSave() { return { ver: 11, G: G, uidSeq: uidSeq, at: new Date().toLocaleString("ja-JP") }; }
 function saveSlot(n) {
   if (UI.scr !== "game") return false;
   try { localStorage.setItem(SAVE_KEY + n, JSON.stringify(packSave())); return true; } catch (e) { alert("保存できませんでした：" + e); return false; }
@@ -35,7 +35,7 @@ function loadSlot(n) {
   if (!s) return;
   try {
     var d = JSON.parse(s); G = d.G; uidSeq = d.uidSeq || 1000; EK = null;
-    if (G.ver == null || G.ver < 10) migrateSave(G); else refreshWorldEvents();
+    if (G.ver == null || G.ver < 11) migrateSave(G); else refreshWorldEvents();
     ensureGrowAll();
     UI.scr = "game"; UI.tab = "main"; UI.race = null; UI.msgs = ["ロードしました（" + d.at + "）"]; render();
   } catch (e) { alert("ロードできませんでした：" + e); }
@@ -148,7 +148,7 @@ function viewMain() {
   h += '<div style="margin-top:8px">自主練 <select onchange="me()[30]=+this.value;me()[29]=+this.value;render()">' + [1, 2, 3, 4, 5, 6, 7].map(function (k) { return '<option value="' + k + '"' + (b[30] == k ? " selected" : "") + ">" + koremoji[k] + "</option>"; }).join("") + "</select>" +
     '　レース指示 <select onchange="me()[31]=+this.value">' + [0, 1, 2, 3].map(function (k) { return '<option value="' + k + '"' + (b[31] == k ? " selected" : "") + ">" + sijimoji[k] + "</option>"; }).join("") + "</select></div>";
   h += '<div class="small" style="margin-top:4px">ケガ中は「リハ」で回復が早まります。チームメイトは監督が、各自の能力に合った強度の練習をつけます。</div>';
-  h += '<div style="margin-top:6px" class="small">自己ベスト：' + edDists().concat(G.ed === "chu" ? [] : (b[63] < 599999 ? ["3000"] : [])).map(function (d) { return DIST_LABEL[d] + " " + pbStr(b, d); }).join("　") + "</div>";
+  h += '<div style="margin-top:6px" class="small">自己ベスト：' + edDists().map(function (d) { return DIST_LABEL[d] + " " + pbStr(b, d); }).join("　") + "</div>";
   h += "</div></div>";
   // 練習
   h += '<div class="col"><div class="card"><h3>' + (ev ? "今日は大会" : "今日の練習") + "</h3>";
@@ -220,13 +220,26 @@ function viewSched() {
   G.sched.forEach(function (e) {
     if (e.world && !e.active) return; // 開催年でない世界陸上・五輪は出さない
     var past = dayOrd(e.day) < cur || G.entries["done" + e.id];
-    var st = past ? (G.entries["done" + e.id] ? "済" : "-") : (!eventAvailable(e) ? (e.world && e.kind === "meet" && !worldAnnounced(e.key) ? "代表選考中" : e.world ? "代表ではありません" : e.entryStd ? "申込資格記録に届きません" : MEET[e.key] && MEET[e.key].sel ? "県代表に選ばれていません" : "出場権なし") : "");
+    var st = past ? (G.entries["done" + e.id] ? "済" : "-") : (!eventAvailable(e) ? (e.world && e.kind === "meet" && !worldAnnounced(e.key) ? "代表選考中" : e.world ? "代表ではありません" : e.entryStd ? "申込資格記録に届きません" : MEET[e.key] && MEET[e.key].grade && me()[7] !== MEET[e.key].grade ? "対象外（" + (MEET[e.key].grade === 3 ? "中3" : "高1") + "のみ）" : MEET[e.key] && MEET[e.key].sel ? "県代表に選ばれていません" : "出場権なし") : "");
     if (e.world && e.kind === "meet" && past && !G.entries["done" + e.id]) st = worldDistsOf(e.key).length ? "-" : "代表ではありません";
     var tog = "";
     if (!past && (e.kind === "kiroku" || e.kind === "road")) tog = '<button class="b ' + (isEntered(e) ? "" : "sec") + '" onclick="toggleEnt(' + e.id + ')">' + (isEntered(e) ? "出場" : "欠場") + "</button>";
     h += '<tr style="' + (past ? "color:#999" : "") + '"><td>' + hidukeire(e.day) + "</td><td>" + esc(eventLabel(e)) + "</td><td>" + st + tog + "</td></tr>";
   });
-  return h + "</table></div>";
+  return h + "</table></div>" + natRulesCard();
+}
+// 全国大会（ジュニアオリンピック・国体）の選考ルールの説明（日程画面）
+function natRulesCard() {
+  var L = [];
+  if (G.ed === "chu") {
+    L.push("<b>ジュニアオリンピック（10/24）</b>：その年の4月1日からの最高記録が、県内の同学年3位相当以内で県代表（1年1500m・2年1500m・3年3000m）。");
+    L.push("<b>国体 少年B 3000m（10/3）</b>：中3だけ。<b>9/9の国体県予選（少年B 3000m）で優勝</b>すると県代表。県予選は県内の中3と高1が一緒に走るタイムレース決勝。");
+  } else if (G.ed === "kou") {
+    L.push("<b>国体 少年B 3000m（10/4）</b>：高1だけ。<b>9/9の国体県予選（少年B 3000m）で優勝</b>すると県代表（県内の中3と高1が一緒に走ります）。");
+    L.push("<b>国体 少年A 5000m（10/3）</b>：高2・高3。<b>県高校総体の5000mで優勝</b>するか、その年の4月1日からの5000m最高記録が県内の高校生3位相当以内で県代表。");
+  } else if (G.ed === "dai") L.push("<b>国体 成年 5000m（10/3）</b>：その年の4月1日からの5000m最高記録が14分05秒00以内で県代表。");
+  if (!L.length) return "";
+  return '<div class="card"><h3>全国大会の選考</h3><p class="small">' + L.join("<br>") + "<br>県代表に選ばれたら、出場するかどうかは大会の日に選べます。</p></div>";
 }
 function toggleEnt(id) { var k = "ent" + id; G.entries[k] = G.entries[k] === false ? true : false; render(); }
 
@@ -470,7 +483,9 @@ function raceMeet(r) {
     if (m.dists.some(function (d) { return dGrade(d) && !m.sel; })) h += '<p class="small">1年1500m は1年生だけの種目で、全中の出場権には関係しません（全中に1年1500mはありません）。1500m と1年1500m の両方には出られません。</p>';
     if (m.tr) h += '<p class="small">' + m.tr.filter(function (d) { return !(dGrade(d) && G.ed === "chu" && dGrade(d) !== b[7]); }).map(function (d) { return DIST_LABEL[d]; }).join("・") + "は<b>タイムレース決勝</b>（予選なし。何組かに分けて走り、全体のタイム順で順位が決まります。指示は1回）。</p>";
     if (m.sel === "jo") h += '<p class="small">各都道府県の代表が集まる全国大会です。県代表は、その年の4月1日からの最高記録が、県内の同学年3位相当以内の選手が選ばれます。自分の学年の種目だけ出られます。</p>';
-    if (m.sel === "kokutaiA") h += '<p class="small">県代表に選ばれました（その年の4月1日からの5000m最高記録が、県内の高校生2位相当以内。高校2年生以上）。出場するかどうかは選べます。</p>';
+    if (m.sel === "kokutaiA") h += '<p class="small">県代表に選ばれました（県高校総体の5000mで優勝、または、その年の4月1日からの5000m最高記録が県内の高校生3位相当以内。高校2年生以上）。出場するかどうかは選べます。</p>';
+    if (m.sel === "kokutaiB") h += '<p class="small">国体県予選（少年B 3000m）で優勝して県代表に選ばれました。全国の中3・高1の代表が走ります。出場するかどうかは選べます。</p>';
+    if (m.kyosen) h += '<p class="small">国民スポーツ大会 少年B 3000m の県予選です。県内の中学3年と高校1年が一緒に走り、<b>優勝すると県代表</b>になって国体（10月）に出られます（出場するかどうかは国体の日に選べます）。対戦相手は ' + esc(prefName(G.prefId)) + ' の中3・高1の実際のレベルに合わせたタイムです。</p>';
     if (m.sel === "kokutaiN") h += '<p class="small">県代表に選ばれました（その年の4月1日からの5000m最高記録が14分05秒00以内）。出場するかどうかは選べます。</p>';
     if (m.qualTime) {
       h += '<p class="small">全中標準記録（2026年男子）：' + m.dists.filter(function (d) { return m.qualTime[d]; }).map(function (d) { return DIST_LABEL[d] + " " + fmtTime(d, m.qualTime[d]); }).join("　") + "　（この記録以内で全中出場。全中は1人1種目）</p>";

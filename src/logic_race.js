@@ -41,6 +41,7 @@ function runKirokukai(e, pd) {
 function meetEligible(e, dist, i) {
   var m = MEET[e.key];
   if (dGrade(dist) && G.buin[i][7] !== dGrade(dist)) return false; // 1年1500m・2年1500m・3年3000m は、その学年だけ
+  if (m.grade && G.buin[i][7] !== m.grade) return false; // 国体県予選・少年B：対象の学年だけ
   if (m.sel) return natSelected(e, dist, i); // ジュニアオリンピック・国体：県代表に選ばれた人だけ
   if (m.world) return i === G.P && worldDistsOf(m.comp).indexOf(dist) >= 0; // 世界陸上・五輪は日本代表に選ばれた種目だけ（自分のみ）
   if (m.entryStd) return jncEligible(dist, i); // 日本選手権（大学・高校）は申込資格記録が必要
@@ -153,8 +154,8 @@ function meetStart(e, playerDists) {
   setShiji();
   var m = MEET[e.key], ent = meetEntries(e, playerDists);
   var n = meetFieldN(m), nTeams = n / 3;
-  var ourSlot = m.nat ? 0 : G.ed === "dai" ? G.dai.seed : nTeams;
-  var names = (m.world || m.nat) ? null : rivalNamesN(nTeams, ourSlot, m.national);
+  var ourSlot = (m.nat || m.kyosen) ? 0 : G.ed === "dai" ? G.dai.seed : nTeams;
+  var names = (m.world || m.nat || m.kyosen) ? null : rivalNamesN(nTeams, ourSlot, m.national);
   var M = { e: e, m: m, D: {}, playerDist: null, playerDists: [], out: { kind: "meet", title: m.name, events: [] } };
   m.dists.forEach(function (d) {
     var field = [], plan = planFor(m, d);
@@ -165,6 +166,9 @@ function meetStart(e, playerDists) {
     } else if (m.nat) { // ジュニアオリンピック・国体：各都道府県の代表
       natField(e, d).forEach(function (x, k) { field.push({ team: x.team, teamSlot: k + 1, who: "", base: x.base }); });
       ent[d].forEach(function (i) { field.push({ team: i === G.P ? G.teamName : G.teamName, teamSlot: 0, who: nameOf(i), i: i, me: i === G.P, base: 0 }); });
+    } else if (m.kyosen) { // 国体県予選：その県の中3＋高1
+      kyosenField(e, d).forEach(function (x, k) { field.push({ team: x.team, teamSlot: k + 1, who: "", base: x.base }); });
+      ent[d].forEach(function (i) { field.push({ team: G.teamName, teamSlot: 0, who: nameOf(i), i: i, me: i === G.P, base: 0 }); });
     } else {
       var base = rivalBaseTimes(e, d);
       for (var k = 1; k <= n; k++) field.push({ team: names[Math.floor((k - 1) / 3) + 1], teamSlot: Math.floor((k - 1) / 3) + 1, who: "", base: base[k] });
@@ -314,6 +318,7 @@ function meetStandings(D) { // 総合順位: 進んだラウンドが先のほ�
   arr.forEach(function (en, k) { en.rank = k + 1; });
   return arr;
 }
+function e0key(M) { return M.e.key; }
 function meetFinish(M) {
   var m = M.m, out = M.out, nextQ = [], myRanks = [];
   m.dists.forEach(function (d) {
@@ -328,6 +333,7 @@ function meetFinish(M) {
       if (m.qualTop && en.rank <= m.qualTop) nextQ.push({ uid: uid, dist: d });
       if (m.qualTime && en.tBest <= m.qualTime[d]) nextQ.push({ uid: uid, dist: d });
       if (en.me) myRanks.push(en.rank);
+      if (en.rank === 1 && ((m.kyosen) || (e0key(M) === "kou_ken" && d === "5000"))) natWinSet(m.kyosen ? "B" : "A", en.i); // 国体の選考：県予選・県高校総体5000mの優勝者
     });
     out.events.push({ dist: d, rows: rows, rounds: D.rounds.map(function (r) { return { name: r.name, heat: r.heat, tr: r.tr, heats: r.heats.map(function (h) { return { no: h.no, rows: h.rows.map(function (en) { return { team: en.team, who: en.who, me: en.me, i: en.i, s: fmtTime(d, en.t), rank: en.roundRank, adv: en.adv || null }; }) }; }) }; }) });
   });

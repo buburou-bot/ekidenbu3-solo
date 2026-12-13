@@ -28,6 +28,8 @@ function buildSchedule(ed, opt) {
     K2(179, "1500", "3000");
     M(200, "chu_tsushin");  // 7/19 県通信陸上（1年1500m を追加。1500m はタイムレース決勝）
     M(231, "chu_zenchu");  // 8/19 全中
+    M(252, "chu_kyosenB");  // 9/9 国体県予選 少年B 3000m（中3・高1。優勝で県代表）
+    M(276, "chu_kokutaiB");  // 10/3 国体 少年B 3000m（県予選の優勝者）
     M(297, "chu_jo");  // 10/24 ジュニアオリンピック（1年1500m・2年1500m・3年3000m。県代表）
     K2(256, "1500", "3000"); K2(277, "800", "1500");
     E(305, "chu_ken"); K2(327, "1500", "3000"); E(347, "chu_zen");
@@ -37,6 +39,8 @@ function buildSchedule(ed, opt) {
     M(151, "kou_ken"); M(172, "kou_chiku"); K2(193, "1500", "5000"); M(214, "kou_ih");
     K2(257, "800", "1500"); K2(285, "1500", "5000");
     M(276, "kou_kokutai"); // 10/3 国民スポーツ大会 少年A 5000m（県代表。出場は選べる）
+    M(252, "kou_kyosenB"); M(277, "kou_kokutaiB"); // 9/9 国体県予選（高1・中3）／10/4 国体 少年B 3000m（高1）
+    K2(264, "1500", "3000"); // 年1回の3000m記録会
     E(306, "kou_ken"); K2(327, "1500", "5000"); E(355, "kou_zen");
     Rd(46, "kou_xc"); K2(74, "800", "1500");
   } else if (ed === "dai") {
@@ -52,12 +56,13 @@ function buildSchedule(ed, opt) {
     }
     [120, 169, 238, 313].forEach(function (d) { ks.push({ day: d, dist: "800" }); });
     M(276, "dai_kokutai"); // 10/3 国民スポーツ大会 成年 5000m（県代表。出場は選べる）
+    L.push({ day: 150, kind: "kiroku", dist: "1500", dists: ["1500", "3000"] }); // 年1回の3000m記録会
     mergeKiroku(ks).forEach(function (g) { L.push({ day: g.day, kind: "kiroku", dist: g.dists[0], dists: g.dists }); });
   } else if (ed === "sha") {
     K2(109, "800", "1500"); K2(123, "5000", "10000");
     M(163, "sha_nihon"); K2(192, "5000", "10000");
     M(263, "sha_jitsu"); K2(277, "800", "1500"); K2(291, "1500", "5000");
-    M(276, "sha_kokutai"); // 10/3 国民スポーツ大会 成年 5000m（県代表。出場は選べる）
+    K2(225, "1500", "3000"); // 年1回の3000m記録会（社会人編は国体なし）
     E(307, "sha_east"); K2(332, "5000", "10000");
     E(1, "sha_ny"); Rd(32, "sha_half"); K(67, "half");
   }
@@ -77,7 +82,7 @@ function eventLabel(e) {
 }
 // 旧バージョンのセーブ（ver<3）を現行仕様へ。日程（記録会の種目・2種目日）を作り直し、学校名の候補も県内の学校に入れ替える
 function migrateSave(g) {
-  if (g.ver >= 10) return g;
+  if (g.ver >= 11) return g;
   if (g.ver < 3 || g.ver == null) g = migrateSave3(g);
   if (g.ver < 4) g = migrateSave4(g);
   if (g.ver < 5) g = migrateSave5(g);
@@ -85,7 +90,25 @@ function migrateSave(g) {
   if (g.ver < 7) g = migrateSave7(g);
   if (g.ver < 8) g = migrateSave8(g);
   if (g.ver < 9) g = migrateSave9(g);
-  return migrateSave10(g);
+  if (g.ver < 10) g = migrateSave10(g);
+  return migrateSave11(g);
+}
+// Round 19（ver 11）: 社会人編の国体をなくす（これからの分を日程から外す）、少年B（国体県予選・国体）・年1回の3000m記録会を日程に足す。済み・出欠は変えない
+function migrateSave11(g) {
+  G = g; g.ver = 11; g.natWin = g.natWin || {};
+  var cur = dayOrd(g.day), nid = 0;
+  g.sched = g.sched || []; g.entries = g.entries || {};
+  g.sched = g.sched.filter(function (e) { return !(e.kind === "meet" && e.key === "sha_kokutai" && !g.entries["done" + e.id] && dayOrd(e.day) >= cur); });
+  g.sched.forEach(function (e) { if (e.id >= nid) nid = e.id + 1; });
+  var add = { chu: [[252, "meet", "chu_kyosenB"], [276, "meet", "chu_kokutaiB"]], kou: [[252, "meet", "kou_kyosenB"], [277, "meet", "kou_kokutaiB"], [264, "kiroku", ["1500", "3000"]]], dai: [[150, "kiroku", ["1500", "3000"]]], sha: [[225, "kiroku", ["1500", "3000"]]] }[g.ed] || [];
+  add.forEach(function (a) {
+    if (a[1] === "meet" ? g.sched.some(function (e) { return e.kind === "meet" && e.key === a[2]; }) : g.sched.some(function (e) { return e.kind === "kiroku" && e.day === a[0] && (e.dists || [e.dist]).indexOf("3000") >= 0; })) return;
+    var ev = a[1] === "meet" ? { day: a[0], kind: "meet", key: a[2], ord: dayOrd(a[0]), id: nid++ } : { day: a[0], kind: "kiroku", dist: a[2][0], dists: a[2].slice(), ord: dayOrd(a[0]), id: nid++ };
+    g.sched.push(ev);
+    if (dayOrd(a[0]) < cur) g.entries["done" + ev.id] = true;
+  });
+  g.sched.sort(function (a, b) { return a.ord - b.ord || a.id - b.id; });
+  return G;
 }
 // Round 18（ver 10）: ジュニアオリンピック（中学）・国体5000m（高校・大学・社会人）を日程に足す。済み・出欠は変えない
 function migrateSave10(g) {
@@ -177,7 +200,7 @@ function dayOrd(d) { return d >= 91 ? d - 91 : d + 274; }
 // ---------------- 新規ゲーム ----------------
 function newGame(sei, mei, school, prefId) {
   G = {
-    ver: 10, baseYear: 2027, jnc: {}, worldSel: {}, worldHist: [], recent: {}, ed: "chu", edYear: 1, year: 1, day: 91, N: 0, P: 0, buin: [null],
+    ver: 11, baseYear: 2027, jnc: {}, worldSel: {}, worldHist: [], recent: {}, ed: "chu", edYear: 1, year: 1, day: 91, N: 0, P: 0, buin: [null],
     kihon: [], coachKihon: [], teamName: school || "桜ヶ丘中", career: [],
     hist: [], reki: {}, kukanRec: {}, log: [], qual: {}, entries: {}, pref: {},
     coachPtr: 0, sched: [], pool: [], dai: null, ended: false, lastNY: 0, uid: 1,
@@ -309,6 +332,7 @@ function todaysEvent() {
 function eventAvailable(e) {
   if (e.world) return e.kind === "announce" ? !!e.active : worldMeetAvailable(e);
   if (e.kind === "meet" && MEET[e.key].entryStd && !jncMeetAvailable(e)) return false;
+  if (e.kind === "meet" && MEET[e.key].grade && !MEET[e.key].sel) return MEET[e.key].dists.some(function (d) { return meetEligible(e, d, G.P); }); // 国体県予選（中3・高1だけ）
   if (e.kind === "meet" && MEET[e.key].sel) return MEET[e.key].dists.some(function (d) { return meetEligible(e, d, G.P); }); // 県代表に選ばれたときだけ（ジュニアオリンピック・国体）
   if (e.kind === "ekiden" && typeof e.key === "string" && EKIDEN[e.key].needQual) return !!G.qual["eki_" + e.key];
   if (e.kind === "meet" && MEET[e.key].needQual) { var q = G.qual["meet_" + e.key]; return !!(q && q.length); }

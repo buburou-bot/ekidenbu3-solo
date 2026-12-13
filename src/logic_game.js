@@ -23,7 +23,7 @@ var SEICHOU = [null, "早熟", "普通", "晩成"]; // 1早熟 2普通 3晩成�
 // タイムはすべて原作と同じ式で出す。体の成熟による能力の上がり方は「成長曲線」の matTick（logic_game.js 後半）を参照。
 var ED_T0 = { chu: 0, kou: 3, dai: 6, sha: 10 };
 // 編ごとの種目（記録会・自己ベスト表・歴代記録）。中学は800/1500/3000、高校は800/1500/5000（10000m・ハーフは出ない）
-var ED_DISTS = { chu: ["800", "1500", "3000"], kou: ["800", "1500", "5000"], dai: ["800", "1500", "5000", "10000", "half"], sha: ["800", "1500", "5000", "10000", "half"] };
+var ED_DISTS = { chu: ["800", "1500", "3000"], kou: ["800", "1500", "3000", "5000"], dai: ["800", "1500", "3000", "5000", "10000", "half"], sha: ["800", "1500", "3000", "5000", "10000", "half"] }; // Round 19: 高校・大学・社会人も年1回の記録会で3000m
 function nameOf(i) { var b = G.buin[i]; return b[1] + " " + b[2]; }
 
 // ---------------- 記録会・トラック種目のタイム（原作 frame100 の式 + 800m/3000m を同形式で追加） --------
@@ -124,7 +124,12 @@ var MEET = {
   // 国民スポーツ大会（国体）5000m（10月上旬）。県代表に選ばれたとき、出場するかどうかを選べる。タイムレース（一発）決勝
   kou_kokutai: { maxEv: 1, name: "国民スポーツ大会（少年A）", dists: ["5000"], nat: "kokutai", sel: "kokutaiA", minGrade: 2, lvl: 0, teamMax: 2 },
   dai_kokutai: { maxEv: 1, name: "国民スポーツ大会（成年）", dists: ["5000"], nat: "kokutai", sel: "kokutaiN", lvl: 0, teamMax: 2 },
-  sha_kokutai: { maxEv: 1, name: "国民スポーツ大会（成年）", dists: ["5000"], nat: "kokutai", sel: "kokutaiN", lvl: 0, teamMax: 2 },
+  sha_kokutai: { maxEv: 1, name: "国民スポーツ大会（成年）", dists: ["5000"], nat: "kokutai", sel: "kokutaiN", lvl: 0, teamMax: 2, retired: true }, // Round 19: 社会人編からは外した（旧セーブの済みの記録のため定義だけ残す）
+  // 国体 少年B 3000m（中学3年＋高校1年）。県予選（8月下旬〜9月）で優勝すると県代表。国体はタイムレース決勝
+  chu_kokutaiB: { maxEv: 1, name: "国民スポーツ大会（少年B）", dists: ["3000"], nat: "kokutai", sel: "kokutaiB", tr: ["3000"], trSize: 24, grade: 3, lvl: 0, teamMax: 1 },
+  kou_kokutaiB: { maxEv: 1, name: "国民スポーツ大会（少年B）", dists: ["3000"], nat: "kokutai", sel: "kokutaiB", tr: ["3000"], trSize: 24, grade: 1, lvl: 0, teamMax: 1 },
+  chu_kyosenB: { maxEv: 1, name: "国体県予選（少年B 3000m）", dists: ["3000"], kyosen: true, tr: ["3000"], trSize: 30, grade: 3, lvl: 0 },
+  kou_kyosenB: { maxEv: 1, name: "国体県予選（少年B 3000m）", dists: ["3000"], kyosen: true, tr: ["3000"], trSize: 30, grade: 1, lvl: 0 },
   chu_zenchu: { national: true, maxEv: 1, name: "全日本中学校選手権（全中）", dists: ["800", "1500", "3000"], heats: true, lvl: 0.0, needQual: true },
   kou_ken: { maxEv: 3, name: "県高校総体", dists: ["800", "1500", "5000"], prefLevel: true, heats: true, lvl: 0.05, qualTop: 6, next: "kou_chiku" },
   kou_chiku: { national: true, maxEv: 3, name: "地区高校総体", dists: ["800", "1500", "5000"], heats: true, lvl: 0.025, qualTop: 6, next: "kou_ih", needQual: true },
@@ -360,6 +365,8 @@ var PEAK_MIX = { // [確率, 中心, ばらつき, 下限, 上限]  P は中1の
 };
 var CURVE_KSCALE = 0.85; // Round 17: 練習の強度が増え、中学でも疲れずに練習できるようになった分の伸びすぎを抑える（全体の倍率）
 var PEAK_K = { 1: 1.0, 2: 1.0, 3: 1.04 }; // タイプ別の伸びの大きさの補正（晩成はわずかに大きく：晩成が単に損にならないように）
+var TAL_D = 200, TAL_K = 0.0; // Round 19: 素質 1 あたり 未成熟の差し引き -TAL_D、伸びの倍率 +TAL_K
+function rollTalent() { var t = rnorm(); if (R() < 0.02) t += 0.8 + R(); return t; } // まれに飛び抜けた才能（数百人に1人）
 function rollPeak(typ) {
   var mix = PEAK_MIX[typ], u = R(), acc = 0;
   for (var i = 0; i < mix.length; i++) { acc += mix[i][0]; if (u < acc || i === mix.length - 1) { var m = mix[i]; return clampN(m[1] + m[2] * rnorm(), m[3], m[4]); } }
@@ -367,6 +374,7 @@ function rollPeak(typ) {
 function rollCurve(typ, t0) {
   var c = { typ: typ, pat: 0, k: PEAK_K[typ], c: 6, w: 1.5, A: 1.5, f0: 0.6, s: 99, r: 1, td: 17, dr: 4, dp: 0, P: 0, h: 0, v: 2 };
   var P = rollPeak(typ);
+  c.tal = rollTalent(); // Round 19: 素質（体の早い仕上がり・伸びの大きさに効く。平均0）
   if (R() < 0.10) { // 例外：ピークの時期が本来の傾向から外れる
     c.pat = 1;
     if (typ === 1) P = clampN(9 + 3 * R() + rnorm(), 7.5, 16);
@@ -379,7 +387,7 @@ function rollCurve(typ, t0) {
   c.w = 0.7 + 0.09 * P + R() * 0.3;
   c.A = P < 6 ? 2.4 + R() * 1.2 : (P < 10 ? 1.6 + R() * 0.9 : 2.2 + R() * 1.4);
   c.f0 = P < 6 ? 0.35 + R() * 0.2 : (P < 10 ? 0.55 + R() * 0.25 : 0.25 + R() * 0.15);
-  c.k = CURVE_KSCALE * PEAK_K[typ] * (P < 6 ? 2.3 : (P < 10 ? 1.35 : 1.25)); // ピークが早いほど短い期間で伸びきるので、倍率を大きく
+  c.k = CURVE_KSCALE * PEAK_K[typ] * (P < 6 ? 2.3 : (P < 10 ? 1.35 : 1.25)) * Math.max(0.5, 1 + TAL_K * c.tal); // ピークが早いほど短い期間で伸びきるので、倍率を大きく
   c.s = P - 0.2; c.r = 0.0 + R() * 0.05; // ピークのころに伸びが止まる
   c.dp = Math.max(P + 0.5, 5.3) + R() * 0.3; c.td = c.dp; // 高校でピークの人は、高校のあいだは落とさず大学から落とす
   c.dr = 80 + R() * 20; // 衰えの速さ（能力値/年・各種目）。大学以降は同じ能力でも記録が出やすいので、ピーク後はしっかり落とす
@@ -428,12 +436,12 @@ function matR(x) {
   for (var k = 0; k < n - 1; k++) if (x <= A[k + 1][0]) return A[k][1] + (A[k + 1][1] - A[k][1]) * (x - A[k][0]) / (A[k + 1][0] - A[k][0]);
   return 0;
 }
-function matSigma(P) { return clampN(0.35 + 0.085 * (P || 7), 0.65, 1.45); }
+function matSigma(P) { return clampN(0.45 + 0.08 * (P || 7), 0.8, 1.45); } // Round 19: 体ができあがるのを少し遅く（0.35+0.085P → 0.45+0.08P。中3の上位が速くなりすぎない）
 function matRemain(b) { var c = b && b[74]; if (!c || c.D0 == null) return 0; return c.D0 * matR(curveYears(b) / c.ms); }
 function matOff(b) { var c = b && b[74]; return (c && c.mo) || 0; } // いま能力から差し引かれている未成熟の分
 function ensureMaturity(b, noOffset) {
   var c = b && b[74]; if (!c || c.mo != null) return;
-  if (c.D0 == null) { c.D0 = noOffset ? MAT_D0 : clampN(MAT_D0 + 45 * rnorm(), 600, 820); c.ms = matSigma(c.P); } // 中1の時点の体のでき方には個人差（1500m で ±15秒ほど）
+  if (c.D0 == null) { c.D0 = noOffset ? MAT_D0 : clampN(MAT_D0 + 45 * rnorm() - TAL_D * (c.tal || 0), 100, 820); c.ms = matSigma(c.P); } // 中1の時点の体のでき方には個人差（1500m で ±15秒ほど）
   var off = noOffset ? 0 : matRemain(b);
   for (var k = 11; k <= 13; k++) b[k] -= off;
   c.mo = off;
@@ -533,11 +541,17 @@ var KOKUTAI_A = [
 ];
 // 成年5000m（実際の男子成年には5000mがないので、各県の代表（大学・実業団）の想定。13分半〜15分）[cs]
 var KOKUTAI_N = [80800, 81400, 81800, 82100, 82400, 82700, 83000, 83300, 83600, 83900, 84200, 84500, 84800, 85200, 85600, 86000, 86500, 87000, 87600, 88200, 89000, 90000, 91500];
+// 国体 少年B 3000m 決勝（2025滋賀、15人）[cs] ＋ 予選で落ちた人たちの想定（8:30〜9:15）。2024佐賀は中3の稲垣翔馴（8:07.29）が優勝
+var KOKUTAI_B = [49175, 49395, 49768, 49846, 49897, 50074, 50114, 50292, 50341, 50367, 50610, 50919, 51538, 51971, 52745];
+for (var kb = 1; kb <= 32; kb++) KOKUTAI_B.push(Math.floor(52900 + (55900 - 52900) * Math.pow(kb / 32, 1.15))); // 16位以降（予選落ち）は 8:49〜9:19 の想定
 function natThreshold(m, dist) { // 県代表に選ばれる記録[cs]
   if (m.sel === "jo") return Math.floor(prefTime("chu", dist, 3) * (DIST_GF[dist] || 1)); // 県内3位相当（各県の代表は1〜2人＋標準記録）
-  if (m.sel === "kokutaiA") return prefTime("kou", dist, 2);
+  if (m.sel === "kokutaiA") return prefTime("kou", dist, 3); // 県内の高校生3位相当（県高校総体の5000mで優勝しても選ばれる）。Round 19: 2位相当 → 3位相当
   return 84500; // 成年：14分05秒00
 }
+// 県大会の優勝者（国体の選考）。key: "A"=県高校総体の5000m 優勝（少年A）、"B"=国体県予選（少年B 3000m）優勝。年ごとに uid を覚える
+function natWon(key, i) { var w = G.natWin && G.natWin[key + G.year]; return !!(w && w.indexOf(G.buin[i][0]) >= 0); }
+function natWinSet(key, i) { G.natWin = G.natWin || {}; var k = key + G.year; (G.natWin[k] = G.natWin[k] || []).push(G.buin[i][0]); }
 function natSeasonBest(e, i, dist) { // 今季（4月1日〜前日）の最高記録。自分は実際の記録、部員は今の力
   var db = dBase(dist);
   if (i === G.P) return windowBest(db, G.year * 1000 + 91, G.year * 1000 + e.day - 1);
@@ -546,6 +560,9 @@ function natSeasonBest(e, i, dist) { // 今季（4月1日〜前日）の最高�
 function natSelected(e, dist, i) {
   var m = MEET[e.key], b = G.buin[i];
   if (m.minGrade && b[7] < m.minGrade) return false;
+  if (m.grade && b[7] !== m.grade) return false;
+  if (m.sel === "kokutaiB") return natWon("B", i); // 少年B：国体県予選で優勝
+  if (m.sel === "kokutaiA" && natWon("A", i)) return true; // 少年A：県高校総体の5000mで優勝
   return natSeasonBest(e, i, dist) <= natThreshold(m, dist);
 }
 // 相手：ジュニアオリンピックは各都道府県の代表（県の記録表の1〜2位×学年の倍率）、国体は実際の決勝のタイムの並び
@@ -563,11 +580,33 @@ function natField(e, d) {
     });
     return out;
   }
-  var tpl = m.sel === "kokutaiA" ? KOKUTAI_A[Math.floor(R() * KOKUTAI_A.length)] : KOKUTAI_N;
+  var tpl = m.sel === "kokutaiA" ? KOKUTAI_A[Math.floor(R() * KOKUTAI_A.length)] : m.sel === "kokutaiB" ? KOKUTAI_B : KOKUTAI_N;
+  var yr = m.sel === "kokutaiB" ? 1 + (R() - 0.5) * 0.02 : 1; // 少年B：年ごとに全体が1%ほど上下（優勝は 8:07〜8:16 くらい）
   tpl.forEach(function (t, k) {
     var p = pids[k % pids.length];
     if (p === G.prefId) p = pids[(k + 24) % pids.length];
-    out.push({ team: prefName(p), base: Math.floor(t * (1 + (R() - 0.5) * 0.012)) });
+    out.push({ team: prefName(p), base: Math.floor(t * yr * (1 + (R() - 0.5) * 0.012)) });
   });
   return out;
+}
+// 国体県予選（少年B 3000m）：その県の中学3年と高校1年が一緒に走る。中3は県の中学の記録表（3年）、高1は県の高校の記録表（5000m の記録表から 3000m に換算。高1は全学年の順位の約1.8倍の順位・+2%）
+function kyosenField(e, d) {
+  var cands = [], names = [];
+  var chuN = localSchoolNames(G.prefId, "chu", 24), kouN = localSchoolNames(G.prefId, "kou", 24);
+  for (var k = 1; k <= 24; k++) {
+    cands.push({ base: Math.floor(prefTime("chu", "3000", k) * (1 + (R() - 0.5) * 0.012)), team: chuN[(k - 1) % chuN.length] });
+    cands.push({ base: Math.floor(prefTime("kou", "5000", Math.ceil(1.8 * k)) * 0.6 * 1.02 * (1 + (R() - 0.5) * 0.012)), team: kouN[(k - 1) % kouN.length] });
+  }
+  cands.sort(function (a, b) { return a.base - b.base; });
+  var out = cands.filter(function (c) { return c.team !== G.teamName; }).slice(0, 24);
+  // 全体の高さは、実際の国体 少年B 3000m の各県の代表の記録（強い県ほど速い）に合わせる。県内の並び方（形）は県の記録表のまま
+  var target = KOKUTAI_B[natPrefRank(G.prefId)] * (1 + (R() - 0.5) * 0.02), sc = target / out[0].base;
+  out.forEach(function (c) { c.base = Math.floor(c.base * sc); });
+  return out;
+}
+function natPrefRank(pid) { // 県の強さの順位（0＝最強）。中学3年の3000m 上位3人の記録の平均で比べる
+  var mine = null, rank = 0;
+  for (var q = 1; q <= 47; q++) { var a = PREFDATA[q] && PREFDATA[q].chu["3000"]; if (!a) continue; var v = (a[0] + a[1] + a[2]) / 3; if (q === pid) mine = v; }
+  for (var q2 = 1; q2 <= 47; q2++) { var a2 = PREFDATA[q2] && PREFDATA[q2].chu["3000"]; if (!a2) continue; if ((a2[0] + a2[1] + a2[2]) / 3 < mine) rank++; }
+  return Math.min(46, rank);
 }
