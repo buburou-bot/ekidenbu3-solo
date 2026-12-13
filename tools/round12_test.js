@@ -35,7 +35,7 @@ var q = G.buin.find(function (b, i) { return b && i !== G.P && b[65]; });
 must(q && q[74], '中学の部員にも曲線');
 var q0 = G.buin.find(function (b, i) { return b && i !== G.P && !b[65]; });
 must(!q0 || curveGain(q0) === 1, '曲線なしは倍率1');
-must(G.ver === 7, 'ver 5');
+must(G.ver === 8, 'ver 5');
 var c1 = assignCurve(P, 1); P[65] = 1; c1.td = 13; c1.dr = 8;
 G.year = P[73] + 14; G.day = 100; var s0 = P[11]; ageDecline(P); must(P[11] < s0, '衰え開始後は能力が下がる');
 G.year = P[73] + 5; s0 = P[11]; ageDecline(P); must(P[11] === s0, '衰え前は下がらない');
@@ -52,7 +52,7 @@ var raw = JSON.parse(JSON.stringify(G)); raw.ver = 5; raw.buin.forEach(function 
 var typedBefore = raw.buin.filter(function (b) { return b && b[65]; }).length;
 G = migrateSave(raw);
 var typedAfter = G.buin.filter(function (b) { return b && b[65] && b[74]; }).length;
-must(G.ver === 7 && typedAfter === typedBefore && typedAfter >= 1, '旧セーブへの曲線の割り当て ' + typedAfter + '/' + typedBefore);
+must(G.ver === 8 && typedAfter === typedBefore && typedAfter >= 1, '旧セーブへの曲線の割り当て ' + typedAfter + '/' + typedBefore);
 var Pm = G.buin[G.P]; must(Pm[74] && Pm[74].k > 0.3 && Pm[74].k <= 3, '移行後の曲線');
 var gg = 0; while (gg++ < 1500) { if (G.pendingEdition) proceedEdition(undefined, -1); if (G.nyMsg) G.nyMsg = null; var e2 = todaysEvent(); if (e2) { playRace(e2); afterRace(); continue; } trainDay(trainPolicy()); }
 must(isFinite(G.buin[G.P][11]), '移行後も進行できる');

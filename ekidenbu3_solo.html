@@ -822,7 +822,8 @@ function makeMember(ed, grade, boost) {
   b[3] = Math.floor(R() * 365) + 1;
   b[6] = ((ed === "chu" || ed === "kou") && G && G.prefId && R() < 0.85) ? G.prefId : Math.floor(R() * 47) + 1;
   b[7] = grade;
-  for (var k = 11; k <= 13; k++) { b[k] = Math.max(0, genStat(ed, grade) + (boost ? Math.floor(boost * (0.6 + R() * 0.8)) : 0)); b[k + 3] = genCap(ed, b[k]); }
+  for (var k = 11; k <= 13; k++) { b[k] = genStat(ed, grade) + (boost ? Math.floor(boost * (0.6 + R() * 0.8)) : 0); // Round 16: 0 で止めない（boost がマイナスの弱い学校。Round 14 の未成熟の差し引きの前なので、もともと0以上だった）
+    b[k + 3] = genCap(ed, b[k]); }
   initCommon(b);
   if (ed === "chu" || ed === "kou") initGrow(b, ed, grade);
   else { b[4] = Math.floor(R() * 10) + Math.floor(R() * 10) + Math.floor(R() * 10) + 157; b[5] = Math.floor((R() * 3 + 18) * b[4] * b[4] / 10000); }
@@ -1206,12 +1207,13 @@ function eventLabel(e) {
 }
 // 旧バージョンのセーブ（ver<3）を現行仕様へ。日程（記録会の種目・2種目日）を作り直し、学校名の候補も県内の学校に入れ替える
 function migrateSave(g) {
-  if (g.ver >= 7) return g;
+  if (g.ver >= 8) return g;
   if (g.ver < 3 || g.ver == null) g = migrateSave3(g);
   if (g.ver < 4) g = migrateSave4(g);
   if (g.ver < 5) g = migrateSave5(g);
   if (g.ver < 6) g = migrateSave6(g);
-  return migrateSave7(g);
+  if (g.ver < 7) g = migrateSave7(g);
+  return migrateSave8(g);
 }
 // Round 14（ver 7）: 学年補正（タイムの倍率）をやめ、中学・高校の選手は「未成熟の分」だけ能力を下げる方式に。
 //   中学・高校のセーブ：成長曲線のある選手から、いまの時点の未成熟分 D(t) を差し引く（旧・学年補正とほぼ同じだけタイムが遅い状態になり、そこから成熟で戻る）。
@@ -1219,6 +1221,12 @@ function migrateSave(g) {
 function migrateSave7(g) {
   G = g; g.ver = 7;
   ensureGrowAll();
+  return G;
+}
+// Round 16（ver 8）: 中学の強さ（chuTier）。旧セーブは、これまでのとおり中堅（mid）とする（能力は変えない）
+function migrateSave8(g) {
+  G = g; g.ver = 8;
+  if (!g.chuTier) g.chuTier = "mid";
   return G;
 }
 // Round 13（ver 6）: 成長曲線を作り直した（ピークのあと衰える・タイプは傾向）。旧曲線の選手に新しい曲線を割り当てる（これまでの能力は変えない）
@@ -1275,7 +1283,7 @@ function dayOrd(d) { return d >= 91 ? d - 91 : d + 274; }
 // ---------------- 新規ゲーム ----------------
 function newGame(sei, mei, school, prefId) {
   G = {
-    ver: 7, baseYear: 2027, jnc: {}, worldSel: {}, worldHist: [], recent: {}, ed: "chu", edYear: 1, year: 1, day: 91, N: 0, P: 0, buin: [null],
+    ver: 8, baseYear: 2027, jnc: {}, worldSel: {}, worldHist: [], recent: {}, ed: "chu", edYear: 1, year: 1, day: 91, N: 0, P: 0, buin: [null],
     kihon: [], coachKihon: [], teamName: school || "桜ヶ丘中", career: [],
     hist: [], reki: {}, kukanRec: {}, log: [], qual: {}, entries: {}, pref: {},
     coachPtr: 0, sched: [], pool: [], dai: null, ended: false, lastNY: 0, uid: 1,
@@ -1291,8 +1299,10 @@ function newGame(sei, mei, school, prefId) {
   G.coachKihon[15] = 1; G.coachKihon[16] = 1; G.coachKihon[17] = 1; G.coachKihon[18] = 1; G.coachKihon[20] = 8; G.coachKihon[22] = 5;
   var p = makePlayer(sei, mei);
   p[6] = G.prefId;
-  startEdition("chu", p, school);
-  G.log = [];
+  // Round 16: 入学する中学の強さをランダムに決める（チームメイトの強さと、部の環境）
+  G.chuTier = rollChuTier();
+  startEdition("chu", p, school, CHU_TIER[G.chuTier].boost, { env: TIER_ENV[G.chuTier] });
+  G.log = ["入学したのは「" + G.teamName + "」。" + chuTierBlurb(G.chuTier) + "です。"];
   return G;
 }
 function coachTypeToday() { // 監督の種目ローテ：スピ→スタ→精神→スタ→スピ
@@ -2217,6 +2227,23 @@ function fitHint(b, env) { // 数値を出さない、雰囲気だけのひと�
 }
 var TIER_ENV = { elite: 1, strong: 0.6, mid: 0, weak: -0.6, club: -1 };
 var TIER_BOOST = { elite: 60, strong: 40, mid: 20 };
+// Round 16: 中学の強さ（スカウトはないので、入学する中学はランダムに決まる）
+//   weak 20% / mid 45% / strong 25% / elite 10%。中堅（mid）がいちばん多く、名門（elite）はめずらしい。
+var CHU_TIER = {
+  weak:   { p: 0.20, boost: -120, label: "部員の少ない中学" },
+  mid:    { p: 0.45, boost: 0,   label: "ふつうの中学" },
+  strong: { p: 0.25, boost: 150,  label: "県大会上位常連の強豪中学" },
+  elite:  { p: 0.10, boost: 220, label: "全国大会を狙う名門中学" }
+};
+var CHU_TIER_ORDER = ["weak", "mid", "strong", "elite"];
+var CHU_TIER_FORCE = null; // 検証用：決めた強さにする
+function rollChuTier() {
+  if (CHU_TIER_FORCE) return CHU_TIER_FORCE;
+  var u = R(), acc = 0;
+  for (var i = 0; i < CHU_TIER_ORDER.length; i++) { acc += CHU_TIER[CHU_TIER_ORDER[i]].p; if (u < acc) return CHU_TIER_ORDER[i]; }
+  return "mid";
+}
+function chuTierBlurb(t) { return (CHU_TIER[t] || CHU_TIER.mid).label; }
 var BLURB = {
   kou: { elite: "全国高校駅伝の常連校。各地から有力選手が集まり、毎日が競争です。", strong: "全国大会を狙える強豪校。実力のある仲間が多いチームです。", mid: "県大会で上位を狙う中堅校。", weak: "部員の少ない公立校。のびのびと自分のペースで練習できます。" },
   dai: { elite: "1部リーグの上位常連。強い先輩・同期がそろい、駅伝で優勝を争います。", strong: "1部リーグの強豪。駅伝でも上位に絡むチームです。", mid: "1部リーグの中位校。", weak: "1部リーグ下位の大学。一般入試でも入れますが、駅伝では苦戦します。", club: "社会人も混ざる陸上クラブ。駅伝はなく、好きなメニューで走れます。", noek: "駅伝部のない大学。記録会や個人戦に集中できますが、駅伝には出ません（駅伝に駆り出されることもありません）。" },
@@ -2554,7 +2581,7 @@ function me() { return G.buin[G.P]; }
 function rebName(r) { return menurot[r]; }
 
 // ---------------- 保存 ----------------
-function packSave() { return { ver: 7, G: G, uidSeq: uidSeq, at: new Date().toLocaleString("ja-JP") }; }
+function packSave() { return { ver: 8, G: G, uidSeq: uidSeq, at: new Date().toLocaleString("ja-JP") }; }
 function saveSlot(n) {
   if (UI.scr !== "game") return false;
   try { localStorage.setItem(SAVE_KEY + n, JSON.stringify(packSave())); return true; } catch (e) { alert("保存できませんでした：" + e); return false; }
@@ -2568,7 +2595,7 @@ function loadSlot(n) {
   if (!s) return;
   try {
     var d = JSON.parse(s); G = d.G; uidSeq = d.uidSeq || 1000; EK = null;
-    if (G.ver == null || G.ver < 7) migrateSave(G); else refreshWorldEvents();
+    if (G.ver == null || G.ver < 8) migrateSave(G); else refreshWorldEvents();
     ensureGrowAll();
     UI.scr = "game"; UI.tab = "main"; UI.race = null; UI.msgs = ["ロードしました（" + d.at + "）"]; render();
   } catch (e) { alert("ロードできませんでした：" + e); }
@@ -2619,7 +2646,7 @@ function startNew() {
   var pid = +$("npref").value || 13;
   newGame(sei, mei, sc, pid);
   UI.scr = "game"; UI.tab = "main"; UI.race = null;
-  UI.msgs = [prefName(pid) + "の " + sc + " 陸上部（駅伝部）に入部しました！　中学生編スタート"];
+  UI.msgs = [prefName(pid) + "の " + sc + " 陸上部（駅伝部）に入部しました！　中学生編スタート", "入学した中学は「" + chuTierBlurb(G.chuTier) + "」です。"];
   autosave();
   render();
 }
@@ -2801,7 +2828,7 @@ function viewRec() {
   } else if (UI.recTab === "world") {
     h += viewWorldRec();
   } else if (UI.recTab === "career") {
-    h += '<div class="card"><h3>経歴</h3><table>' + G.career.map(function (c) { return "<tr><td>" + yearStr(c.year) + "</td><td>" + ED[c.ed].name + "</td><td>" + esc(c.team) + "</td></tr>"; }).join("") + "</table>" +
+    h += '<div class="card"><h3>経歴</h3><table>' + G.career.map(function (c) { return "<tr><td>" + yearStr(c.year) + "</td><td>" + ED[c.ed].name + "</td><td>" + esc(c.team) + (c.ed === "chu" && G.chuTier ? "（" + chuTierBlurb(G.chuTier) + "）" : "") + "</td></tr>"; }).join("") + "</table>" +
       (G.daiHistory ? "<p>大学編 年間総合順位：" + G.daiHistory.map(function (x) { return yearStr(x.y) + " " + x.rank + "位"; }).join("、") + "</p>" : "") + "</div>";
   }
   return h;

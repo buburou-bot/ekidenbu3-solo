@@ -21,7 +21,7 @@ function me() { return G.buin[G.P]; }
 function rebName(r) { return menurot[r]; }
 
 // ---------------- 保存 ----------------
-function packSave() { return { ver: 7, G: G, uidSeq: uidSeq, at: new Date().toLocaleString("ja-JP") }; }
+function packSave() { return { ver: 8, G: G, uidSeq: uidSeq, at: new Date().toLocaleString("ja-JP") }; }
 function saveSlot(n) {
   if (UI.scr !== "game") return false;
   try { localStorage.setItem(SAVE_KEY + n, JSON.stringify(packSave())); return true; } catch (e) { alert("保存できませんでした：" + e); return false; }
@@ -35,7 +35,7 @@ function loadSlot(n) {
   if (!s) return;
   try {
     var d = JSON.parse(s); G = d.G; uidSeq = d.uidSeq || 1000; EK = null;
-    if (G.ver == null || G.ver < 7) migrateSave(G); else refreshWorldEvents();
+    if (G.ver == null || G.ver < 8) migrateSave(G); else refreshWorldEvents();
     ensureGrowAll();
     UI.scr = "game"; UI.tab = "main"; UI.race = null; UI.msgs = ["ロードしました（" + d.at + "）"]; render();
   } catch (e) { alert("ロードできませんでした：" + e); }
@@ -86,7 +86,7 @@ function startNew() {
   var pid = +$("npref").value || 13;
   newGame(sei, mei, sc, pid);
   UI.scr = "game"; UI.tab = "main"; UI.race = null;
-  UI.msgs = [prefName(pid) + "の " + sc + " 陸上部（駅伝部）に入部しました！　中学生編スタート"];
+  UI.msgs = [prefName(pid) + "の " + sc + " 陸上部（駅伝部）に入部しました！　中学生編スタート", "入学した中学は「" + chuTierBlurb(G.chuTier) + "」です。"];
   autosave();
   render();
 }
@@ -268,7 +268,7 @@ function viewRec() {
   } else if (UI.recTab === "world") {
     h += viewWorldRec();
   } else if (UI.recTab === "career") {
-    h += '<div class="card"><h3>経歴</h3><table>' + G.career.map(function (c) { return "<tr><td>" + yearStr(c.year) + "</td><td>" + ED[c.ed].name + "</td><td>" + esc(c.team) + "</td></tr>"; }).join("") + "</table>" +
+    h += '<div class="card"><h3>経歴</h3><table>' + G.career.map(function (c) { return "<tr><td>" + yearStr(c.year) + "</td><td>" + ED[c.ed].name + "</td><td>" + esc(c.team) + (c.ed === "chu" && G.chuTier ? "（" + chuTierBlurb(G.chuTier) + "）" : "") + "</td></tr>"; }).join("") + "</table>" +
       (G.daiHistory ? "<p>大学編 年間総合順位：" + G.daiHistory.map(function (x) { return yearStr(x.y) + " " + x.rank + "位"; }).join("、") + "</p>" : "") + "</div>";
   }
   return h;

@@ -353,6 +353,23 @@ function fitHint(b, env) { // 数値を出さない、雰囲気だけのひと�
 }
 var TIER_ENV = { elite: 1, strong: 0.6, mid: 0, weak: -0.6, club: -1 };
 var TIER_BOOST = { elite: 60, strong: 40, mid: 20 };
+// Round 16: 中学の強さ（スカウトはないので、入学する中学はランダムに決まる）
+//   weak 20% / mid 45% / strong 25% / elite 10%。中堅（mid）がいちばん多く、名門（elite）はめずらしい。
+var CHU_TIER = {
+  weak:   { p: 0.20, boost: -120, label: "部員の少ない中学" },
+  mid:    { p: 0.45, boost: 0,   label: "ふつうの中学" },
+  strong: { p: 0.25, boost: 150,  label: "県大会上位常連の強豪中学" },
+  elite:  { p: 0.10, boost: 220, label: "全国大会を狙う名門中学" }
+};
+var CHU_TIER_ORDER = ["weak", "mid", "strong", "elite"];
+var CHU_TIER_FORCE = null; // 検証用：決めた強さにする
+function rollChuTier() {
+  if (CHU_TIER_FORCE) return CHU_TIER_FORCE;
+  var u = R(), acc = 0;
+  for (var i = 0; i < CHU_TIER_ORDER.length; i++) { acc += CHU_TIER[CHU_TIER_ORDER[i]].p; if (u < acc) return CHU_TIER_ORDER[i]; }
+  return "mid";
+}
+function chuTierBlurb(t) { return (CHU_TIER[t] || CHU_TIER.mid).label; }
 var BLURB = {
   kou: { elite: "全国高校駅伝の常連校。各地から有力選手が集まり、毎日が競争です。", strong: "全国大会を狙える強豪校。実力のある仲間が多いチームです。", mid: "県大会で上位を狙う中堅校。", weak: "部員の少ない公立校。のびのびと自分のペースで練習できます。" },
   dai: { elite: "1部リーグの上位常連。強い先輩・同期がそろい、駅伝で優勝を争います。", strong: "1部リーグの強豪。駅伝でも上位に絡むチームです。", mid: "1部リーグの中位校。", weak: "1部リーグ下位の大学。一般入試でも入れますが、駅伝では苦戦します。", club: "社会人も混ざる陸上クラブ。駅伝はなく、好きなメニューで走れます。", noek: "駅伝部のない大学。記録会や個人戦に集中できますが、駅伝には出ません（駅伝に駆り出されることもありません）。" },

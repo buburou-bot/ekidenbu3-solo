@@ -73,12 +73,13 @@ function eventLabel(e) {
 }
 // 旧バージョンのセーブ（ver<3）を現行仕様へ。日程（記録会の種目・2種目日）を作り直し、学校名の候補も県内の学校に入れ替える
 function migrateSave(g) {
-  if (g.ver >= 7) return g;
+  if (g.ver >= 8) return g;
   if (g.ver < 3 || g.ver == null) g = migrateSave3(g);
   if (g.ver < 4) g = migrateSave4(g);
   if (g.ver < 5) g = migrateSave5(g);
   if (g.ver < 6) g = migrateSave6(g);
-  return migrateSave7(g);
+  if (g.ver < 7) g = migrateSave7(g);
+  return migrateSave8(g);
 }
 // Round 14（ver 7）: 学年補正（タイムの倍率）をやめ、中学・高校の選手は「未成熟の分」だけ能力を下げる方式に。
 //   中学・高校のセーブ：成長曲線のある選手から、いまの時点の未成熟分 D(t) を差し引く（旧・学年補正とほぼ同じだけタイムが遅い状態になり、そこから成熟で戻る）。
@@ -86,6 +87,12 @@ function migrateSave(g) {
 function migrateSave7(g) {
   G = g; g.ver = 7;
   ensureGrowAll();
+  return G;
+}
+// Round 16（ver 8）: 中学の強さ（chuTier）。旧セーブは、これまでのとおり中堅（mid）とする（能力は変えない）
+function migrateSave8(g) {
+  G = g; g.ver = 8;
+  if (!g.chuTier) g.chuTier = "mid";
   return G;
 }
 // Round 13（ver 6）: 成長曲線を作り直した（ピークのあと衰える・タイプは傾向）。旧曲線の選手に新しい曲線を割り当てる（これまでの能力は変えない）
@@ -142,7 +149,7 @@ function dayOrd(d) { return d >= 91 ? d - 91 : d + 274; }
 // ---------------- 新規ゲーム ----------------
 function newGame(sei, mei, school, prefId) {
   G = {
-    ver: 7, baseYear: 2027, jnc: {}, worldSel: {}, worldHist: [], recent: {}, ed: "chu", edYear: 1, year: 1, day: 91, N: 0, P: 0, buin: [null],
+    ver: 8, baseYear: 2027, jnc: {}, worldSel: {}, worldHist: [], recent: {}, ed: "chu", edYear: 1, year: 1, day: 91, N: 0, P: 0, buin: [null],
     kihon: [], coachKihon: [], teamName: school || "桜ヶ丘中", career: [],
     hist: [], reki: {}, kukanRec: {}, log: [], qual: {}, entries: {}, pref: {},
     coachPtr: 0, sched: [], pool: [], dai: null, ended: false, lastNY: 0, uid: 1,
@@ -158,8 +165,10 @@ function newGame(sei, mei, school, prefId) {
   G.coachKihon[15] = 1; G.coachKihon[16] = 1; G.coachKihon[17] = 1; G.coachKihon[18] = 1; G.coachKihon[20] = 8; G.coachKihon[22] = 5;
   var p = makePlayer(sei, mei);
   p[6] = G.prefId;
-  startEdition("chu", p, school);
-  G.log = [];
+  // Round 16: 入学する中学の強さをランダムに決める（チームメイトの強さと、部の環境）
+  G.chuTier = rollChuTier();
+  startEdition("chu", p, school, CHU_TIER[G.chuTier].boost, { env: TIER_ENV[G.chuTier] });
+  G.log = ["入学したのは「" + G.teamName + "」。" + chuTierBlurb(G.chuTier) + "です。"];
   return G;
 }
 function coachTypeToday() { // 監督の種目ローテ：スピ→スタ→精神→スタ→スピ

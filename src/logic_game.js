@@ -201,7 +201,8 @@ function makeMember(ed, grade, boost) {
   b[3] = Math.floor(R() * 365) + 1;
   b[6] = ((ed === "chu" || ed === "kou") && G && G.prefId && R() < 0.85) ? G.prefId : Math.floor(R() * 47) + 1;
   b[7] = grade;
-  for (var k = 11; k <= 13; k++) { b[k] = Math.max(0, genStat(ed, grade) + (boost ? Math.floor(boost * (0.6 + R() * 0.8)) : 0)); b[k + 3] = genCap(ed, b[k]); }
+  for (var k = 11; k <= 13; k++) { b[k] = genStat(ed, grade) + (boost ? Math.floor(boost * (0.6 + R() * 0.8)) : 0); // Round 16: 0 で止めない（boost がマイナスの弱い学校。Round 14 の未成熟の差し引きの前なので、もともと0以上だった）
+    b[k + 3] = genCap(ed, b[k]); }
   initCommon(b);
   if (ed === "chu" || ed === "kou") initGrow(b, ed, grade);
   else { b[4] = Math.floor(R() * 10) + Math.floor(R() * 10) + Math.floor(R() * 10) + 157; b[5] = Math.floor((R() * 3 + 18) * b[4] * b[4] / 10000); }
