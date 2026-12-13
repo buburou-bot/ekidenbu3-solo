@@ -39,7 +39,8 @@ function worldStd(key, d) { return WORLD.std[key][d]; }
 
 // ---------------- 自分の記録の保管（選考に使う期間内ベスト） ----------------
 function recordPerf(dist, t) {
-  if (WDISTS.indexOf(dist) < 0) return;
+  dist = dBase(dist);
+  if (WDISTS.indexOf(dist) < 0 && dist !== "3000") return; // 3000m も（中学のジュニアオリンピックの選考に）
   G.recent = G.recent || {};
   var L = G.recent[dist] = G.recent[dist] || [], k = G.year * 1000 + G.day;
   L.push({ k: k, t: t });

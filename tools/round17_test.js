@@ -46,7 +46,7 @@ must(autoLevel(-600) <= 2 && autoLevel(-400) >= 3 && autoLevel(-400) <= 3 && aut
 newGame('試', '験', '桜ヶ丘中', 13); var raw = JSON.parse(JSON.stringify(G)); raw.ver = 8;
 raw.kihon[26] = 1; raw.kihon[27] = 5; raw.kihon[28] = 9; raw.kihon[29] = 2; raw.kihon[30] = 12; raw.buin[2][57] = 3; raw.buin[3][57] = 21; raw.buin[4][57] = 0;
 G = migrateSave(raw);
-must(G.ver === 9 && G.kihon.slice(26, 31).join() === '5,13,21,6,24', 'ローテの読み替え ' + G.kihon.slice(26, 31));
+must(G.ver === 10 && G.kihon.slice(26, 31).join() === '5,13,21,6,24', 'ローテの読み替え ' + G.kihon.slice(26, 31));
 must(G.buin[2][57] === 7 && G.buin[3][57] === 99 && G.buin[4][57] === 0, '直前の練習の読み替え');
 G = migrateSave(G); must(G.kihon.slice(26, 31).join() === '5,13,21,6,24', '二重に読み替えない');
 // 新規ゲームのローテ初期値は軽い強度

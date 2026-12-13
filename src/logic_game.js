@@ -8,8 +8,13 @@ var ED = {
   sha: { name: "社会人編", short: "社会人", years: 8, teammates: 23, ref: 1.0, gradeLabel: function (g) { return g + "年目"; } }
 };
 var ED_ORDER = ["chu", "kou", "dai", "sha"];
-var DIST_LABEL = { "800": "800m", "1500": "1500m", "3000": "3000m", "5000": "5000m", "10000": "10000m", "half": "ハーフ" };
-var PB_IDX = { "1500": [33, 37], "5000": [34, 38], "10000": [35, 39], "half": [36, 40], "800": [61, 62], "3000": [63, 64] };
+var DIST_LABEL = { "800": "800m", "1500": "1500m", "3000": "3000m", "5000": "5000m", "10000": "10000m", "half": "ハーフ", "1500_1": "1年1500m", "1500_2": "2年1500m", "3000_3": "3年3000m" };
+// Round 18: 学年別の種目（1年1500m・2年1500m・3年3000m）は「種目_学年」で表す。タイム・自己ベスト・県の記録表などは元の距離（dBase）で扱う
+function dBase(d) { var k = String(d).indexOf("_"); return k < 0 ? d : String(d).slice(0, k); }
+function dGrade(d) { var k = String(d).indexOf("_"); return k < 0 ? 0 : +String(d).slice(k + 1); }
+// 学年別種目の県の相手の強さ：県の記録表（全中通信の3年）に対する倍率（1年は3年より遅い。実際の県通信・JOの1年・2年の記録から）
+var DIST_GF = { "1500_1": 1.06, "1500_2": 1.03, "3000_3": 1 };
+var PB_IDX = { "1500": [33, 37], "5000": [34, 38], "10000": [35, 39], "half": [36, 40], "800": [61, 62], "3000": [63, 64], "1500_1": [33, 37], "1500_2": [33, 37], "3000_3": [63, 64] };
 var IMAAKYO = { "800": 0.8, "1500": 1.5, "3000": 3, "5000": 5, "10000": 10, "half": 21.1 };
 var SEIKAKU = ["ふつう", "せっかち", "マイペース", "気分屋", "勝負師"]; // 原作は数値のみ表示（名称は推測で付与）
 var SEICHOU = [null, "早熟", "普通", "晩成"]; // 1早熟 2普通 3晩成（原作にはない。表示用。計算式には使わない）
@@ -23,7 +28,7 @@ function nameOf(i) { var b = G.buin[i]; return b[1] + " " + b[2]; }
 
 // ---------------- 記録会・トラック種目のタイム（原作 frame100 の式 + 800m/3000m を同形式で追加） --------
 function trackBase(dist, sp, st, se, rawSp) {
-  var v;
+  var v; dist = dBase(dist);
   switch (dist) {
     case "800": v = Math.floor(10450 + (500 - se) * 0.3 + (500 - st) * 0.6 + (500 - sp) * 3.0); if (rawSp > 300) v += Math.floor(rawSp - 300) * 1; return v;
     case "1500": v = Math.floor(21250 + (500 - se) * 1 + (500 - st) * 1.5 + (500 - sp) * 5); if (rawSp > 300) v += Math.floor(rawSp - 300) * 2; return v;
@@ -40,6 +45,7 @@ function karihiroOf(b, withCond) {
   return k;
 }
 function trackTime(i, dist, withCond, predictOnly) {
+  dist = dBase(dist);
   var b = G.buin[i], kh = karihiroOf(b, withCond);
   var berus2 = trackBase(dist, b[11] - kh, b[12] - kh, b[13] - kh, b[11]);
   if (predictOnly) return berus2;
@@ -110,8 +116,15 @@ var MEET = {
   // prefLevel: 相手選手のタイムを選択中の都道府県の実データ（data_pref.js）から作る。heats: 800/1500は予選→決勝
   // 地区総体: 一発決勝。各種目6位以内が県総体へ。24人。県の記録表の約1/5（D=5）の選手が入る地区を再現（rivalBaseTimes）
   chu_chiku: { maxEv: 2, name: "地区中学総体", dists: ["800", "1500", "3000"], prefLevel: true, fieldN: 24, district: { D: 5, step: 2.2, cap: 14 }, lvl: 0.07, qualTop: 6, next: "chu_ken" },
-  chu_ken: { maxEv: 2, name: "県中学総体", dists: ["800", "1500", "3000"], prefLevel: true, heats: true, lvl: 0.07, needQual: true, next: "chu_zenchu", qualTime: { "800": 11900, "1500": 24650, "3000": 53550 } },
-  chu_tsushin: { maxEv: 2, name: "県通信陸上", dists: ["800", "1500", "3000"], prefLevel: true, heats: true, lvl: 0.07, next: "chu_zenchu", qualTime: { "800": 11900, "1500": 24650, "3000": 53550 } },
+  chu_ken: { maxEv: 2, name: "県中学総体", dists: ["800", "1500", "3000"], prefLevel: true, heats: true, tr: ["1500"], trSize: 16, lvl: 0.07, needQual: true, next: "chu_zenchu", qualTime: { "800": 11900, "1500": 24650, "3000": 53550 } },
+  chu_tsushin: { maxEv: 2, name: "県通信陸上", dists: ["800", "1500", "3000", "1500_1"], prefLevel: true, heats: true, tr: ["1500", "1500_1"], trSize: 16, lvl: 0.07, next: "chu_zenchu", qualTime: { "800": 11900, "1500": 24650, "3000": 53550 } },
+  // Round 18: ジュニアオリンピック（10月）。1年1500m・2年1500m・3年3000m（実際の A/B/C は学年別）。各都道府県の代表が出る全国大会。全種目タイムレース決勝（予選・準決勝なし）
+  //   県代表の選考：その年の4月1日から前日までの最高記録が、県内の同学年の3位相当（県の記録表×学年の倍率）以内
+  chu_jo: { maxEv: 1, name: "ジュニアオリンピック", dists: ["1500_1", "1500_2", "3000_3"], nat: "jo", sel: "jo", tr: ["1500_1", "1500_2", "3000_3"], trSize: 18, lvl: 0, teamMax: 2 },
+  // 国民スポーツ大会（国体）5000m（10月上旬）。県代表に選ばれたとき、出場するかどうかを選べる。タイムレース（一発）決勝
+  kou_kokutai: { maxEv: 1, name: "国民スポーツ大会（少年A）", dists: ["5000"], nat: "kokutai", sel: "kokutaiA", minGrade: 2, lvl: 0, teamMax: 2 },
+  dai_kokutai: { maxEv: 1, name: "国民スポーツ大会（成年）", dists: ["5000"], nat: "kokutai", sel: "kokutaiN", lvl: 0, teamMax: 2 },
+  sha_kokutai: { maxEv: 1, name: "国民スポーツ大会（成年）", dists: ["5000"], nat: "kokutai", sel: "kokutaiN", lvl: 0, teamMax: 2 },
   chu_zenchu: { national: true, maxEv: 1, name: "全日本中学校選手権（全中）", dists: ["800", "1500", "3000"], heats: true, lvl: 0.0, needQual: true },
   kou_ken: { maxEv: 3, name: "県高校総体", dists: ["800", "1500", "5000"], prefLevel: true, heats: true, lvl: 0.05, qualTop: 6, next: "kou_chiku" },
   kou_chiku: { national: true, maxEv: 3, name: "地区高校総体", dists: ["800", "1500", "5000"], heats: true, lvl: 0.025, qualTop: 6, next: "kou_ih", needQual: true },
@@ -135,8 +148,9 @@ var ROAD = {
 
 // ---------------- 都道府県レベル（data_pref.js の実データ） ----------------
 // 中学: 全中通信2025 男子3年の指定大会記録（県別） / 高校: 全国高校リモート2025 男子（県別・全学年）
-function prefTime(ed, dist, rank) { // 県内 rank 位相当の記録[cs]。存在する人数を超える順位は末尾の傾きで外挿
-  var p = PREFDATA[G.prefId] || PREFDATA[13];
+function prefTime(ed, dist, rank, pid) { // 県内 rank 位相当の記録[cs]。存在する人数を超える順位は末尾の傾きで外挿（pid: 他の県を引くとき）
+  dist = dBase(dist);
+  var p = PREFDATA[pid || G.prefId] || PREFDATA[13];
   var arr = p[ed === "chu" ? "chu" : "hs"][dist], n = arr.length, t;
   if (rank <= n) t = arr[rank - 1];
   else {
@@ -509,4 +523,51 @@ function genTeamPool(ed) {
     pool.push({ d: d, form: Math.floor(R() * 7) });
   }
   return pool;
+}
+
+// ---------------- Round 18: 全国大会（ジュニアオリンピック・国体）の選考と相手 ----------------
+// 国体 少年A 5000m の実際の決勝（2024佐賀 / 2025滋賀、上位21人）[cs]
+var KOKUTAI_A = [
+  [82065, 82472, 82543, 83205, 83288, 83499, 83716, 83907, 85112, 85205, 85258, 85420, 86432, 86633, 86692, 87127, 87690, 89135, 90465, 91061, 92552],
+  [81533, 81585, 82474, 82784, 82883, 82950, 83088, 83172, 83340, 83596, 83614, 83615, 83952, 85083, 85386, 85398, 85437, 86004, 86167, 87788, 91326]
+];
+// 成年5000m（実際の男子成年には5000mがないので、各県の代表（大学・実業団）の想定。13分半〜15分）[cs]
+var KOKUTAI_N = [80800, 81400, 81800, 82100, 82400, 82700, 83000, 83300, 83600, 83900, 84200, 84500, 84800, 85200, 85600, 86000, 86500, 87000, 87600, 88200, 89000, 90000, 91500];
+function natThreshold(m, dist) { // 県代表に選ばれる記録[cs]
+  if (m.sel === "jo") return Math.floor(prefTime("chu", dist, 3) * (DIST_GF[dist] || 1)); // 県内3位相当（各県の代表は1〜2人＋標準記録）
+  if (m.sel === "kokutaiA") return prefTime("kou", dist, 2);
+  return 84500; // 成年：14分05秒00
+}
+function natSeasonBest(e, i, dist) { // 今季（4月1日〜前日）の最高記録。自分は実際の記録、部員は今の力
+  var db = dBase(dist);
+  if (i === G.P) return windowBest(db, G.year * 1000 + 91, G.year * 1000 + e.day - 1);
+  return trackTime(i, db, false, true);
+}
+function natSelected(e, dist, i) {
+  var m = MEET[e.key], b = G.buin[i];
+  if (m.minGrade && b[7] < m.minGrade) return false;
+  return natSeasonBest(e, i, dist) <= natThreshold(m, dist);
+}
+// 相手：ジュニアオリンピックは各都道府県の代表（県の記録表の1〜2位×学年の倍率）、国体は実際の決勝のタイムの並び
+function natField(e, d) {
+  var m = MEET[e.key], out = [], pids = [];
+  for (var q = 1; q <= 47; q++) pids.push(q);
+  pids = shuffled(pids);
+  if (m.nat === "jo") {
+    pids.forEach(function (p) {
+      var reps = 1 + (R() < 0.15 ? 1 : 0);
+      for (var k = 1; k <= reps; k++) {
+        var t = Math.floor(prefTime("chu", d, k, p) * (DIST_GF[d] || 1) * (1 + (R() - 0.5) * 0.016));
+        out.push({ team: localSchoolNames(p, "chu", 1 + Math.floor(R() * 4)).slice(-1)[0] || prefName(p), base: t });
+      }
+    });
+    return out;
+  }
+  var tpl = m.sel === "kokutaiA" ? KOKUTAI_A[Math.floor(R() * KOKUTAI_A.length)] : KOKUTAI_N;
+  tpl.forEach(function (t, k) {
+    var p = pids[k % pids.length];
+    if (p === G.prefId) p = pids[(k + 24) % pids.length];
+    out.push({ team: prefName(p), base: Math.floor(t * (1 + (R() - 0.5) * 0.012)) });
+  });
+  return out;
 }

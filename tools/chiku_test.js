@@ -31,9 +31,9 @@ const a=fieldOf('chu_chiku','1500'), b=fieldOf('chu_ken','1500');
 console.log('chiku1500 n='+a.n+' heats='+a.cfg+' rounds='+a.rounds+' 1st '+fmtTime('1500',a.t1)+' 6th '+fmtTime('1500',a.t6)+' last '+fmtTime('1500',a.last));
 console.log('ken  1500 n='+b.n+' heats='+b.cfg+' rounds='+b.rounds+' 1st '+fmtTime('1500',b.t1)+' 6th '+fmtTime('1500',b.t6)+' last '+fmtTime('1500',b.last));
 if(a.cfg) fail('chiku had heats');
-if(!b.cfg) fail('ken missing heats');
+if(b.cfg) fail('ken 1500m is now タイムレース一発決勝 (no 予選)');
 if(a.rounds!==1) fail('chiku should be single final, rounds='+a.rounds);
-if(b.rounds!==2) fail('ken should be 予選+決勝, rounds='+b.rounds);
+if(b.rounds!==1) fail('ken 1500m should be a single timed final, rounds='+b.rounds); // Round 18
 if(!(a.t6>b.t6)) fail('district 6th should be slower than ken 6th');
 
 const stats=[];

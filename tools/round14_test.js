@@ -28,7 +28,7 @@ raw.buin.forEach(function (b) { if (b && b[74] && b !== rp) { var m = b[74].mo |
 var oldT = trackBase('1500', 120, 120, 120, 120) * 1.17 * 1.0; // 旧 中2 の学年補正 ≒1.17
 G = migrateSave(raw); var mp = G.buin[G.P];
 var newT = trackBase('1500', mp[11], mp[12], mp[13], mp[11]);
-must(G.ver === 9 && mp[74].mo > 0 && mp[11] < 120, '移行で差し引きがつく');
+must(G.ver === 10 && mp[74].mo > 0 && mp[11] < 120, '移行で差し引きがつく');
 must(Math.abs(newT / oldT - 1) < 0.06, '移行前後でタイムが大きく変わらない ' + trackire(Math.round(oldT)) + ' → ' + trackire(newT));
 var mo1 = mp[74].mo; G = migrateSave(G); must(G.buin[G.P][74].mo === mo1, '移行は1回だけ');
 // 通しで進めても数値が壊れない

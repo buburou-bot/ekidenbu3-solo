@@ -26,8 +26,9 @@ function buildSchedule(ed, opt) {
     K2(165, "800", "1500");
     M(171, "chu_ken");  // 6/20 県総体（地区総体の出場権が必要。県通信は従来どおり誰でも出られる）
     K2(179, "1500", "3000");
-    M(200, "chu_tsushin");  // 7/19 県通信陸上
+    M(200, "chu_tsushin");  // 7/19 県通信陸上（1年1500m を追加。1500m はタイムレース決勝）
     M(231, "chu_zenchu");  // 8/19 全中
+    M(297, "chu_jo");  // 10/24 ジュニアオリンピック（1年1500m・2年1500m・3年3000m。県代表）
     K2(256, "1500", "3000"); K2(277, "800", "1500");
     E(305, "chu_ken"); K2(327, "1500", "3000"); E(347, "chu_zen");
     Rd(25, "chu_xc"); K2(53, "800", "1500"); K2(73, "1500", "3000");
@@ -35,6 +36,7 @@ function buildSchedule(ed, opt) {
     K2(102, "1500", "5000"); K2(116, "800", "1500");
     M(151, "kou_ken"); M(172, "kou_chiku"); K2(193, "1500", "5000"); M(214, "kou_ih");
     K2(257, "800", "1500"); K2(285, "1500", "5000");
+    M(276, "kou_kokutai"); // 10/3 国民スポーツ大会 少年A 5000m（県代表。出場は選べる）
     E(306, "kou_ken"); K2(327, "1500", "5000"); E(355, "kou_zen");
     Rd(46, "kou_xc"); K2(74, "800", "1500");
   } else if (ed === "dai") {
@@ -49,11 +51,13 @@ function buildSchedule(ed, opt) {
       else if (t >= 1 && t <= 16) E(d, t);
     }
     [120, 169, 238, 313].forEach(function (d) { ks.push({ day: d, dist: "800" }); });
+    M(276, "dai_kokutai"); // 10/3 国民スポーツ大会 成年 5000m（県代表。出場は選べる）
     mergeKiroku(ks).forEach(function (g) { L.push({ day: g.day, kind: "kiroku", dist: g.dists[0], dists: g.dists }); });
   } else if (ed === "sha") {
     K2(109, "800", "1500"); K2(123, "5000", "10000");
     M(163, "sha_nihon"); K2(192, "5000", "10000");
     M(263, "sha_jitsu"); K2(277, "800", "1500"); K2(291, "1500", "5000");
+    M(276, "sha_kokutai"); // 10/3 国民スポーツ大会 成年 5000m（県代表。出場は選べる）
     E(307, "sha_east"); K2(332, "5000", "10000");
     E(1, "sha_ny"); Rd(32, "sha_half"); K(67, "half");
   }
@@ -73,14 +77,30 @@ function eventLabel(e) {
 }
 // 旧バージョンのセーブ（ver<3）を現行仕様へ。日程（記録会の種目・2種目日）を作り直し、学校名の候補も県内の学校に入れ替える
 function migrateSave(g) {
-  if (g.ver >= 9) return g;
+  if (g.ver >= 10) return g;
   if (g.ver < 3 || g.ver == null) g = migrateSave3(g);
   if (g.ver < 4) g = migrateSave4(g);
   if (g.ver < 5) g = migrateSave5(g);
   if (g.ver < 6) g = migrateSave6(g);
   if (g.ver < 7) g = migrateSave7(g);
   if (g.ver < 8) g = migrateSave8(g);
-  return migrateSave9(g);
+  if (g.ver < 9) g = migrateSave9(g);
+  return migrateSave10(g);
+}
+// Round 18（ver 10）: ジュニアオリンピック（中学）・国体5000m（高校・大学・社会人）を日程に足す。済み・出欠は変えない
+function migrateSave10(g) {
+  G = g; g.ver = 10;
+  var add = { chu: [[297, "chu_jo"]], kou: [[276, "kou_kokutai"]], dai: [[276, "dai_kokutai"]], sha: [[276, "sha_kokutai"]] }[g.ed] || [];
+  var cur = dayOrd(g.day), nid = 0;
+  (g.sched || []).forEach(function (e) { if (e.id >= nid) nid = e.id + 1; });
+  add.forEach(function (a) {
+    if (g.sched.some(function (e) { return e.kind === "meet" && e.key === a[1]; })) return;
+    var ev = { day: a[0], kind: "meet", key: a[1], ord: dayOrd(a[0]), id: nid++ };
+    g.sched.push(ev);
+    if (dayOrd(a[0]) < cur) g.entries["done" + ev.id] = true;
+  });
+  g.sched.sort(function (a, b) { return a.ord - b.ord || a.id - b.id; });
+  return G;
 }
 // Round 14（ver 7）: 学年補正（タイムの倍率）をやめ、中学・高校の選手は「未成熟の分」だけ能力を下げる方式に。
 //   中学・高校のセーブ：成長曲線のある選手から、いまの時点の未成熟分 D(t) を差し引く（旧・学年補正とほぼ同じだけタイムが遅い状態になり、そこから成熟で戻る）。
@@ -157,7 +177,7 @@ function dayOrd(d) { return d >= 91 ? d - 91 : d + 274; }
 // ---------------- 新規ゲーム ----------------
 function newGame(sei, mei, school, prefId) {
   G = {
-    ver: 9, baseYear: 2027, jnc: {}, worldSel: {}, worldHist: [], recent: {}, ed: "chu", edYear: 1, year: 1, day: 91, N: 0, P: 0, buin: [null],
+    ver: 10, baseYear: 2027, jnc: {}, worldSel: {}, worldHist: [], recent: {}, ed: "chu", edYear: 1, year: 1, day: 91, N: 0, P: 0, buin: [null],
     kihon: [], coachKihon: [], teamName: school || "桜ヶ丘中", career: [],
     hist: [], reki: {}, kukanRec: {}, log: [], qual: {}, entries: {}, pref: {},
     coachPtr: 0, sched: [], pool: [], dai: null, ended: false, lastNY: 0, uid: 1,
@@ -289,6 +309,7 @@ function todaysEvent() {
 function eventAvailable(e) {
   if (e.world) return e.kind === "announce" ? !!e.active : worldMeetAvailable(e);
   if (e.kind === "meet" && MEET[e.key].entryStd && !jncMeetAvailable(e)) return false;
+  if (e.kind === "meet" && MEET[e.key].sel) return MEET[e.key].dists.some(function (d) { return meetEligible(e, d, G.P); }); // 県代表に選ばれたときだけ（ジュニアオリンピック・国体）
   if (e.kind === "ekiden" && typeof e.key === "string" && EKIDEN[e.key].needQual) return !!G.qual["eki_" + e.key];
   if (e.kind === "meet" && MEET[e.key].needQual) { var q = G.qual["meet_" + e.key]; return !!(q && q.length); }
   return true;
@@ -322,6 +343,7 @@ function addHist(i, name, timeStr, note) {
 }
 // 歴代記録（原作 rekidaiire: 部員1人につき1枠、上位20）
 function rekidaiAdd(i, dist, t) {
+  dist = dBase(dist);
   var R0 = G.reki[G.ed]; if (!R0[dist]) R0[dist] = [];
   var L = R0[dist], b = G.buin[i], uid = b[0];
   for (var k = 0; k < L.length; k++) if (L[k].uid === uid) { if (L[k].t <= t) return; L.splice(k, 1); break; }
@@ -330,6 +352,7 @@ function rekidaiAdd(i, dist, t) {
   if (L.length > 20) L.length = 20;
 }
 function setPB(i, dist, t) {
+  dist = dBase(dist);
   var b = G.buin[i], ix = PB_IDX[dist];
   if (i === G.P) recordPerf(dist, t); // 世界陸上・五輪の選考に使う期間内ベスト
   if (t < b[ix[0]]) { b[ix[0]] = t; b[ix[1]] = G.year * 1000 + G.day; return true; }

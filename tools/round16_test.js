@@ -11,7 +11,7 @@ must(ms[0] < ms[1] && ms[1] < ms[2] && ms[2] < ms[3], '強い中学ほどチー�
 ['weak', 'mid', 'strong', 'elite'].forEach(function (tier) {
   CHU_TIER_FORCE = tier; newGame('試', '験', '桜ヶ丘中', 13);
   must(G.chuTier === tier && G.teamBoost === CHU_TIER[tier].boost && G.env === TIER_ENV[tier], tier + ' の boost/env');
-  must(G.ver === 9, 'ver 9');
+  must(G.ver === 10, 'ver 9');
   must(/中学/.test(chuTierBlurb(tier)) && !/[0-9]/.test(chuTierBlurb(tier)), '説明に数字がない');
   // 翌年度の新入部員も同じ強さ
   var g = 0; while (G.year === 1 || G.day !== 91) { if (G.pendingEdition) break; if (G.nyMsg) G.nyMsg = null; var e = todaysEvent(); if (e) { playRace(e); afterRace(); continue; } trainDay(trainPolicy()); if (g++ > 800) break; }
@@ -27,6 +27,6 @@ must(fe > fw + 150, '新1年生も学校の強さに従う ' + Math.round(fw) + 
 newGame('試', '験', '桜ヶ丘中', 13); var raw = JSON.parse(JSON.stringify(G)); raw.ver = 7; delete raw.chuTier;
 var before = raw.buin.map(function (b) { return b ? b[11] : 0; }).join();
 G = migrateSave(raw);
-must(G.ver === 9 && G.chuTier === 'mid' && G.buin.map(function (b) { return b ? b[11] : 0; }).join() === before, '旧セーブは中堅、能力は変えない');
+must(G.ver === 10 && G.chuTier === 'mid' && G.buin.map(function (b) { return b ? b[11] : 0; }).join() === before, '旧セーブは中堅、能力は変えない');
 return { F: F, cnt: cnt, ms: ms.map(Math.round) };`);
 if (out.F.length) { out.F.forEach(m => console.error('FAIL', m)); process.exitCode = 1; } else console.log('round16_test OK', JSON.stringify(out.cnt), out.ms);

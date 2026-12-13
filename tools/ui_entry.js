@@ -14,7 +14,7 @@ if(!click('会場へ')) fail('会場へ');
 let txt=d.getElementById('app').textContent;
 if(!/1人2種目まで/.test(txt)) fail('rule text'); 
 const toggles=btns().filter(b=>b.textContent.includes('この種目に出る'));
-if(toggles.length!==3) fail('toggle count '+toggles.length);
+if(toggles.length!==4) fail('toggle count '+toggles.length); // 800, 1500, 3000, 1年1500m（中1）
 if(btns().find(b=>b.textContent.includes('エントリーを確定')&&!b.disabled)) fail('confirm should be disabled with no selection');
 toggles[1].click(); // 1500
 btns().filter(b=>b.textContent.includes('この種目に出る'))[1].click(); // 3000 (次の「出る」は800/3000の2つ)

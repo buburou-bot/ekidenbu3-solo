@@ -16,7 +16,7 @@ var kdays = {};
   });
   kdays[ed] = [days, evs];
   if (ed === 'chu' || ed === 'kou') {
-    Object.keys(ds).concat(Object.keys(meetD)).forEach(function (d) { must(ALLOW[ed].indexOf(d) >= 0, ed + ' に不要な種目 ' + d); });
+    Object.keys(ds).concat(Object.keys(meetD)).forEach(function (d) { must(ALLOW[ed].indexOf(dBase(d)) >= 0, ed + ' に不要な種目 ' + d); });
     must(Object.keys(ds).sort().join() === ALLOW[ed].slice().sort().join(), ed + ' の記録会種目 ' + Object.keys(ds));
   } else must(ds['10000'] && ds['half'] && ds['5000'], ed + ' の記録会に10000/ハーフがある');
   must(s.some(function (e) { return e.kind === 'kiroku' && kirokuDists(e).length === 2 && eventLabel(e).indexOf('＋') > 0; }), ed + ' に2種目日がある');
@@ -215,5 +215,5 @@ const mig = run(SRC, POLICY + `G = JSON.parse(__arg); var before = G.sched.filte
   var g=0; while(g++<400){ var e=todaysEvent(); if(e){ playRace(e); afterRace(); continue;} trainDay(trainPolicy()); }
   return { before: before, bad: bad, pastDone: pastDone, day: G.day, ver: G.ver };`, oldSave);
 console.log('旧セーブ移行:', JSON.stringify(mig));
-if (!(mig.bad === 0 && mig.ver === 9 && mig.before > 0 && mig.pastDone > 0)) fail('旧セーブ移行 ' + JSON.stringify(mig));
+if (!(mig.bad === 0 && mig.ver === 10 && mig.before > 0 && mig.pastDone > 0)) fail('旧セーブ移行 ' + JSON.stringify(mig));
 console.log(process.exitCode ? 'round10_test NG' : 'round10_test OK');
