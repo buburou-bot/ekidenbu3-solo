@@ -194,6 +194,7 @@ def parse_page(path, slug):
         "n_sec1": len(sec1),
         "winner": winner,
         "teams": teams[:20],
+        "teams_all": teams,
         "tot_raw": [teams[k][0] if k < len(teams) else None for k in (0, 4, 9, 15)],
         "ace_raw": [sec1[k] if k < len(sec1) else None for k in (0, 4, 9, 15)],
         "sec1_n": len(sec1),
@@ -242,6 +243,18 @@ def pick4(vals, sp=None):
         else:
             out.append(vals[0] * sp[r])
     return out
+
+
+# ---- Round 15: 県中学駅伝の出場校全体（実測の総合タイム・校名）。相手＝上位10校＋その下より毎年5校抽選 ----
+NAME_BAD = re.compile(r"[A-Za-zＡ-Ｚａ-ｚ\[\]・\.\(\)ｱ-ﾝ]|クラブ|ｸﾗﾌﾞ|走友会|合同|連合|選抜|拠点|OP")
+def clean_name(n):
+    """data_school.js の chu と同じ規則で校名を整える。使えない名前は ''（ゲーム側でその県の学校名を割り当てる）"""
+    n = (n or "").strip().replace("･", "")
+    if NAME_BAD.search(n) or not re.fullmatch(r"[\u3040-\u30ff\u4e00-\u9fffー々ヶ０-９0-9]+", n) or len(n) < 2 or len(n) > 9:
+        return ""
+    return n if re.search(r"(中|中等|学園|学院|付属|附属|学校)$", n) else n + "中"
+
+FIELD_MIN = 20   # 出場校がこれより少ない県は、実測の分布の形で 20 校まで補う（上位10＋下位から5校を引くため）
 
 
 def main():
@@ -406,6 +419,21 @@ def main():
             ace[k] = max(ace[k], ace[k - 1] + 2)
         return [int(round(x)) for x in tot], [int(round(x)) for x in ace]
 
+    # 実測の広がり: 16位に対する r 位の比（出場校30以上の県の中央値）
+    ext = {}
+    for r in range(17, 41):
+        vals = []
+        for i, name in enumerate(PREF):
+            if not name: continue
+            p = parsed[name]
+            if p.get('missing') or p.get('error'): continue
+            ta = [x[0] for x in p.get('teams_all', [])]
+            if len(ta) >= 40 and ta[15] > 0: vals.append(ta[r - 1] / ta[15])
+        ext[r] = med(vals) or (1 + 0.004 * (r - 16))
+    # 単調に
+    for r in range(17, 41):
+        if ext[r] < (ext.get(r - 1, 1.0)): ext[r] = ext[r - 1] + 0.001
+
     out = [None]
     for i, name in enumerate(PREF):
         if not name:
@@ -446,6 +474,39 @@ def main():
             }
         )
 
+
+    # ---- 出場校全体（18km換算の総合タイム・校名）----
+    field = [None]
+    for i, name in enumerate(PREF):
+        if not name: continue
+        p = parsed[name]; rec = out[i]
+        kms = p.get("kms") if not (p.get("missing") or p.get("error")) else None
+        real = []
+        if kms and p.get("n_teams", 0) >= 5:
+            for tm, nm in p["teams_all"]:
+                real.append((int(round(norm_total(tm, kms))), clean_name(nm)))
+        # 実測が無い・少ない県: 1/5/10/16位の目標タイム(rec['tot'])から線形補間し、16位より下は実測の広がりの比で伸ばす
+        tot4 = rec["tot"]
+        def synth(r):
+            if r <= 1: return tot4[0]
+            if r <= 5: return tot4[0] + (tot4[1] - tot4[0]) * (r - 1) / 4
+            if r <= 10: return tot4[1] + (tot4[2] - tot4[1]) * (r - 5) / 5
+            if r <= 16: return tot4[2] + (tot4[3] - tot4[2]) * (r - 10) / 6
+            return tot4[3] * ext[min(r, 40)] if r <= 40 else tot4[3] * ext[40] * (1 + 0.004 * (r - 40))
+        if len(real) < FIELD_MIN:
+            n0 = len(real); last = real[-1][0] if real else 0
+            for r in range(n0 + 1, FIELD_MIN + 1):
+                if n0 >= 16:   # 実測の最後の校から、実測の広がりの比で伸ばす
+                    t = last * ext[min(r, 40)] / ext[min(n0, 40)] if n0 > 16 else last * ext[min(r, 40)]
+                elif n0 >= 1:
+                    t = max(synth(r), last + 8 * (r - n0))
+                else:
+                    t = synth(r)
+                real.append((int(round(t)), ""))
+        # 昇順（同じタイムは上位10校のうちの順序を保つ）。実測校名は順位とセットで保持
+        real.sort(key=lambda x: x[0])
+        field.append({"t": [x[0] for x in real], "n": [x[1] for x in real], "real": min(len(real), p.get("n_teams", 0) if not (p.get("missing") or p.get("error")) else 0)})
+
     # JS
     lines = []
     lines.append("// 自動生成: data_src/make_chu_eki.py （出典・仮定は README.md と各県の src を参照）")
@@ -457,6 +518,14 @@ def main():
         slim = {"n": rec["n"], "tot": rec["tot"], "ace": rec["ace"], "method": rec["method"], "src": rec["src"]}
         comma = "," if i < 47 else ""
         lines.append(json.dumps(slim, ensure_ascii=False) + comma)
+    lines.append("];")
+    lines.append("// 県中学駅伝の出場校全体（2025実測。18km換算の総合タイム昇順 t・校名 n。n が空の校は名前を使えなかった／実測がなく補った校）。")
+    lines.append("// 相手は 上位10校＋それより下から毎年5校を抽選（real=実測の出場校数。それより後ろは実測の広がりの比で補った）")
+    lines.append("var CHU_KEN_FIELD = [null,")
+    for i in range(1, 48):
+        f = field[i]
+        comma = "," if i < 47 else ""
+        lines.append(json.dumps({"t": f["t"], "n": f["n"], "real": f["real"]}, ensure_ascii=False, separators=(",", ":")) + comma)
     lines.append("];")
     SRC_OUT.write_text("\n".join(lines) + "\n", encoding="utf-8")
 

@@ -198,8 +198,11 @@ function chuEkiTargetsFor(key) {
   if (typeof CHU_KEN_EKI !== "undefined" && G.prefId && CHU_KEN_EKI[G.prefId]) return CHU_KEN_EKI[G.prefId];
   return null;
 }
-function chuEkiMakeLegs(tg, rank) {
-  var T = chuEkiInterp(tg.tot, rank), A = chuEkiInterp(tg.ace, rank);
+function chuEkiMakeLegs(tg, rank, T0) {
+  // T0 を渡したときは、その総合タイム（出場校全体の実測）を使い、1区は 1〜16位の「1区÷（総合÷6）」の比から出す
+  var T, A;
+  if (T0 > 0) { var rr = Math.min(rank, 16); T = T0; A = T0 / 6 * (chuEkiInterp(tg.ace, rr) / (chuEkiInterp(tg.tot, rr) / 6)); }
+  else { T = chuEkiInterp(tg.tot, rank); A = chuEkiInterp(tg.ace, rank); }
   if (!(T > 0)) return null;
   if (!(A > 0) || A >= T / 6 * 0.995) A = T / 6 * 0.96;
   var rest = T - A, w = [], s = 0, i, x;
@@ -226,15 +229,46 @@ function chuEkiMakeLegs(tg, rank) {
   }
   return legs;
 }
+// Round 15: 県中学駅伝の相手＝その県の2025年の上位10校＋それより下（11位以下の出場校全体）から毎年ランダムに5校。
+// 出場校全体の総合タイムは CHU_KEN_FIELD（実測。県の出場校が少ないときは実測の広がりの比で補った）。校名は実在校（使えない名前は県内の学校名で補う）
+function chuKenPickRanks(F) {
+  var N = F.t.length, ranks = [], i;
+  for (i = 1; i <= Math.min(10, N); i++) ranks.push(i);
+  var rest = []; for (i = 11; i <= N; i++) rest.push(i);
+  rest = shuffled(rest);
+  while (ranks.length < 15 && rest.length) ranks.push(rest.pop());
+  return ranks.sort(function (a, b) { return a - b; });
+}
 function chuEkiAssignOpponents(teams, key) {
   var tg = chuEkiTargetsFor(key);
   if (!tg || !tg.tot) return;
-  var rnk = 1, s;
+  var F = (key === "chu_ken" && typeof CHU_KEN_FIELD !== "undefined" && G.prefId) ? CHU_KEN_FIELD[G.prefId] : null;
+  var ranks = F ? chuKenPickRanks(F) : null, rnk = 1, s, q = 0, used = {};
+  if (F) for (s = 1; s <= 16; s++) if (teams[s].ours) used[teams[s].name] = 1;
   for (s = 1; s <= 16; s++) {
     if (teams[s].ours) continue;
+    if (F && q < ranks.length) {
+      var r = ranks[q++];
+      teams[s].fieldRank = r;
+      teams[s].legs = chuEkiMakeLegs(tg, r, F.t[r - 1]);
+      var nm = F.n[r - 1];
+      if (nm && !used[nm] && nm !== G.teamName) teams[s].name = nm;
+      used[teams[s].name] = 1;
+      continue;
+    }
     teams[s].fieldRank = rnk;
     teams[s].legs = chuEkiMakeLegs(tg, rnk);
     rnk++;
+  }
+  if (F) { // 校名の重複をなくす（実在校名と県内の学校名の候補がかぶったとき）
+    var seen = {};
+    for (s = 1; s <= 16; s++) {
+      if (teams[s].ours) { seen[teams[s].name] = 1; continue; }
+      if (seen[teams[s].name]) {
+        for (var pp = 0; pp < G.pool.length; pp++) if (!seen[G.pool[pp].d[0]] && !used[G.pool[pp].d[0]]) { teams[s].name = G.pool[pp].d[0]; break; }
+      }
+      seen[teams[s].name] = 1;
+    }
   }
 }
 

@@ -58,7 +58,7 @@ log.push('成熟の最大日次変化 ' + maxStep.toFixed(3) + '、中3→高1 '
 // ---------- C. 県内の学校名 ----------
 function allowedSet(p, ed) {
   var s = {};
-  if (ed === 'chu') { SCHOOLDATA[p].chu.forEach(function (x) { s[x] = 1; }); SCHOOLDATA[p].cities.forEach(function (c) { ['中', '第一中', '第二中', '東中', '西中', '南中', '北中'].forEach(function (x) { s[c + x] = 1; }); }); }
+  if (ed === 'chu') { SCHOOLDATA[p].chu.forEach(function (x) { s[x] = 1; }); CHU_KEN_FIELD[p].n.forEach(function (x) { if (x) s[x] = 1; });  SCHOOLDATA[p].cities.forEach(function (c) { ['中', '第一中', '第二中', '東中', '西中', '南中', '北中'].forEach(function (x) { s[c + x] = 1; }); }); }
   else { hsNameCands(p).forEach(function (x) { s[x] = 1; }); s[fuzzSchool(PREFDATA[p].ekiHteam) + '高'] = 1; }
   return s;
 }

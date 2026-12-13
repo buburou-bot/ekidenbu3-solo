@@ -81,9 +81,12 @@ function mkSec(km, up, down, type) {
 // Round 14: 中学・高校の短い区間（10km 未満）は、スピ係数を距離に比例させる（0.023×km。10km でこれまでの式と一致）。
 // 能力がマイナスから始まる中高生では、従来の係数（0.12＋0.011×km）だと 3km 区間がトラックの 3000m より 1分以上遅くなるため。式の形（原作 kukajo 形式）は同じ
 function mkSecJ(km, up, down, type) { var s = mkSec(km, up, down, type); if (km < 10) s[1] = Math.round(0.023 * km * 100) / 100; return s; }
+// Round 15: 中学駅伝（3km×6）の区間の式は、トラック3000mの式（基準 468秒、スピ0.084・スタ0.042・精神0.036 /能力1あたり秒）と同じ形・同じ値に。
+// 区間タイム ≒ その選手のトラック3000m（同じ疲労・調子のとき）。上り下りの項（sec[4],sec[5]）は従来どおり。sec[8]（貢献の基準）は従来の値のまま
+function mkSecC(km, up, down, type) { var s = mkSec(km, up, down, type), k = km / 3; s[0] = Math.round(156 * km); s[1] = Math.round(0.084 * k * 1000) / 1000; s[2] = Math.round(0.042 * k * 1000) / 1000; s[3] = Math.round(0.036 * k * 1000) / 1000; return s; }
 var EKIDEN = {
-  chu_ken: { name: "県中学駅伝", prefLevel: true, lvl: 0.06, spread: 0.14, slot: 8, target: 3, qualTop: 1, next: "chu_zen", aceLeg: 0, secs: [mkSecJ(3, 0, 0, 3), mkSecJ(3, 1, 0, 7), mkSecJ(3, 0, 1, 11), mkSecJ(3, 0, 0, 6), mkSecJ(3, 1, 1, 12), mkSecJ(3, 0, 0, 8)] },
-  chu_zen: { name: "全国中学駅伝", national: true, lvl: 0.0, spread: 0.04, slot: 12, target: 8, needQual: true, aceLeg: 0, secs: [mkSecJ(3, 1, 0, 3), mkSecJ(3, 1, 1, 7), mkSecJ(3, 1, 1, 11), mkSecJ(3, 1, 1, 6), mkSecJ(3, 1, 1, 12), mkSecJ(3, 1, 1, 8)] },
+  chu_ken: { name: "県中学駅伝", prefLevel: true, lvl: 0.06, spread: 0.14, slot: 8, target: 3, qualTop: 1, next: "chu_zen", aceLeg: 0, secs: [mkSecC(3, 0, 0, 3), mkSecC(3, 1, 0, 7), mkSecC(3, 0, 1, 11), mkSecC(3, 0, 0, 6), mkSecC(3, 1, 1, 12), mkSecC(3, 0, 0, 8)] },
+  chu_zen: { name: "全国中学駅伝", national: true, lvl: 0.0, spread: 0.04, slot: 12, target: 8, needQual: true, aceLeg: 0, secs: [mkSecC(3, 1, 0, 3), mkSecC(3, 1, 1, 7), mkSecC(3, 1, 1, 11), mkSecC(3, 1, 1, 6), mkSecC(3, 1, 1, 12), mkSecC(3, 1, 1, 8)] },
   kou_ken: { name: "県高校駅伝", prefLevel: true, lvl: 0.04, spread: 0.12, slot: 8, target: 3, qualTop: 1, next: "kou_zen", secs: [mkSecJ(10, 1, 0, 1), mkSecJ(3, 0, 0, 5), mkSecJ(8.1075, 1, 1, 6), mkSecJ(8.0875, 1, 0, 8), mkSecJ(3, 0, 1, 12), mkSecJ(5, 0, 1, 2), mkSecJ(5, 0, 0, 14)] },
   kou_zen: { name: "全国高校駅伝", national: true, lvl: 0.0, spread: 0.04, slot: 12, target: 8, needQual: true, secs: [mkSecJ(10, 2, 0, 1), mkSecJ(3, 0, 0, 5), mkSecJ(8.1075, 1, 2, 6), mkSecJ(8.0875, 2, 1, 8), mkSecJ(3, 0, 1, 12), mkSecJ(5, 0, 2, 2), mkSecJ(5, 0, 1, 14)] },
   sha_east: { name: "東日本実業団駅伝", lvl: 0.02, spread: 0.06, slot: 8, target: 8, qualTop: 12, next: "sha_ny", secs: [mkSec(12.2, 1, 0, 1), mkSec(13.6, 0, 1, 4), mkSec(15.6, 2, 1, 6), mkSec(7.6, 0, 0, 5), mkSec(15.8, 1, 2, 9), mkSec(8.4, 0, 0, 12), mkSec(13.0, 1, 1, 14)] },
