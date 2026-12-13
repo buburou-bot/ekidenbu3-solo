@@ -10,3 +10,4 @@ data_src/ken/*
 !data_src/ken/urls.txt
 data_src/chu_eki/
 data_src/chu_eki_2025/
+data_src/world/*.html

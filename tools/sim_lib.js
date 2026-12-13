@@ -1,12 +1,12 @@
 // 新旧のゲームロジックを別々のスコープに読み込んで走らせるための共通ヘルパー（テスト・検証用）
 const fs = require('fs'), cp = require('child_process'), path = require('path');
 const ROOT = path.join(__dirname, '..');
-const FILES = ['data_orig.js', 'data_pref.js', 'data_chu_eki.js', 'data_school.js', 'logic_core.js', 'logic_game.js', 'logic_flow.js', 'logic_race.js', 'logic_ekiden.js'];
+const FILES = ['data_orig.js', 'data_pref.js', 'data_chu_eki.js', 'data_school.js','data_world.js','logic_core.js', 'logic_game.js', 'logic_flow.js', 'logic_race.js', 'logic_ekiden.js','logic_world.js'];
 function srcNew() { return FILES.map(f => fs.readFileSync(path.join(ROOT, 'src', f), 'utf8')).join('\n'); }
 // 旧版（既定は第9ラウンド最終コミット d88fa47）
 function srcOld(rev) {
   rev = rev || 'd88fa47';
-  return FILES.filter(f => f !== 'data_school.js').map(f => cp.execSync('git show ' + rev + ':src/' + f, { cwd: ROOT, maxBuffer: 1 << 28 }).toString('utf8')).join('\n');
+  return FILES.filter(f => !['data_school.js','data_world.js','logic_world.js'].includes(f)).map(f => cp.execSync('git show ' + rev + ':src/' + f, { cwd: ROOT, maxBuffer: 1 << 28 }).toString('utf8')).join('\n');
 }
 // code 内の全関数・変数にアクセスできるスコープで body を実行して戻り値を返す
 function run(code, body, arg) { return new Function('__arg', code + '\n;' + body)(arg); }

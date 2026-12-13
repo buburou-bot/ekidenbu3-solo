@@ -80,7 +80,9 @@ function hidukeire(d) {
   while (mo < 12 && d > st[mo]) mo++;
   return mo + "月" + (d - st[mo - 1]) + "日";
 }
-function yearStr(y) { return (y < 10 ? "0" : "") + y + "年"; }
+// ゲーム内の年（1年目＝2027年度）を実際の西暦に。世界陸上・五輪の開催年を実際のカレンダーに合わせるため（Round 11）
+function realYear(y) { return ((typeof G !== "undefined" && G && G.baseYear) || 2027) + y - 1; }
+function yearStr(y) { return realYear(y) + "年"; }
 function hyokaOf(v) { var x = 7 - Math.floor((v - 231) / 60); if (x < 1) x = 1; if (x > 37) x = 37; return hyoka[x]; }
 
 // ---------------- 駅伝コース（原作 kukajo 形式: [基準秒, スピ係数, スタ係数, 精神係数, 上り, 下り, 相手強さ列, km, 貢献基準]） --
@@ -122,7 +124,12 @@ var MEET = {
   kou_chiku: { national: true, maxEv: 3, name: "地区高校総体", dists: ["800", "1500", "5000"], heats: true, lvl: 0.025, qualTop: 6, next: "kou_ih", needQual: true },
   kou_ih: { national: true, maxEv: 3, name: "インターハイ", dists: ["800", "1500", "5000"], heats: true, lvl: 0.0, needQual: true },
   dai_inkare: { name: "インカレ　１部", dists: ["1500", "5000", "10000", "half"], lvl: 0.0, orig: true },
-  sha_nihon: { name: "日本選手権", dists: ["800", "1500", "5000", "10000"], heats: true, lvl: -0.01 },
+  // 日本選手権（6月）。社会人編は誰でも出場、高校・大学編は申込資格記録が必要（JNC_STD 参照）。世界陸上・五輪の代表選考の対象
+  sha_nihon: { name: "日本選手権", dists: ["800", "1500", "5000", "10000"], heats: true, lvl: -0.01, jnc: true, refOne: true },
+  jnc_open: { name: "日本選手権", dists: ["800", "1500", "5000", "10000"], heats: true, lvl: -0.01, jnc: true, entryStd: true, refOne: true },
+  // 世界陸上・オリンピック（日本代表に選ばれた種目だけ出場。相手は実際の大会の各ラウンドの記録から。data_world.js）
+  wch: { name: "世界陸上", world: true, comp: "wch", dists: ["800", "1500", "5000", "10000"], maxEv: 2, lvl: 0 },
+  oly: { name: "オリンピック", world: true, comp: "oly", dists: ["800", "1500", "5000", "10000"], maxEv: 2, lvl: 0 },
   sha_jitsu: { name: "全日本実業団選手権", dists: ["1500", "5000", "10000"], heats: true, lvl: 0.01 }
 };
 var ROAD = {

@@ -1,6 +1,6 @@
 // 中学・高校の大会の「1人複数種目」ルールのテスト
 const fs = require('fs');
-const code = ['data_orig.js', 'data_pref.js', 'data_chu_eki.js', 'data_school.js', 'logic_core.js', 'logic_game.js', 'logic_flow.js', 'logic_race.js', 'logic_ekiden.js']
+const code = ['data_orig.js', 'data_pref.js', 'data_chu_eki.js', 'data_school.js','data_world.js','logic_core.js', 'logic_game.js', 'logic_flow.js', 'logic_race.js', 'logic_ekiden.js','logic_world.js']
   .map(f => fs.readFileSync(__dirname + '/../src/' + f, 'utf8')).join('\n');
 function fail(m) { console.error('FAIL', m); process.exitCode = 1; }
 eval(code + `

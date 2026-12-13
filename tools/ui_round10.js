@@ -58,7 +58,7 @@ must(w.errs.length === 0, 'エラーなし ' + w.errs.join('|'));
 // 5. 旧セーブの読込
 const old = run(srcOld(), `newGame('旧','版','桜ヶ丘中',13); var g=0; while(g++<2500){ var e=todaysEvent(); if(e){G.entries['done'+e.id]=true; afterRace(); continue;} trainDay({type:'rote'}); } return JSON.stringify({ver:2,G:G,uidSeq:uidSeq,at:'旧'});`, {});
 w = boot(); w.localStorage.setItem(w.SAVE_KEY + 'auto', old); w.continueFrom();
-must(w.G && w.G.ver === 3, '旧セーブが移行された'); w.UI.tab = 'sched'; w.render(); must(!/10000|ハーフ/.test(w.txt()) && /＋/.test(w.txt()), '旧セーブの日程が新仕様');
+must(w.G && w.G.ver === 4, '旧セーブが移行された'); w.UI.tab = 'sched'; w.render(); must(!/10000|ハーフ/.test(w.txt()) && /＋/.test(w.txt()), '旧セーブの日程が新仕様');
 for (let i = 0; i < 40; i++) { w.UI.tab = 'main'; w.render(); w.click('次の大会まで'); if (w.UI.race) { w.click('出場する') || w.click('練習にもどる'); } }
 must(w.errs.length === 0, '旧セーブ続行でエラーなし ' + w.errs.join('|'));
 console.log(fails ? 'ui_round10 NG' : 'ui_round10 OK');

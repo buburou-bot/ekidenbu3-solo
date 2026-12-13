@@ -57,6 +57,7 @@ function buildSchedule(ed, opt) {
     E(307, "sha_east"); K2(332, "5000", "10000");
     E(1, "sha_ny"); Rd(32, "sha_half"); K(67, "half");
   }
+  addWorldEvents(L, ed); // 日本選手権（高校・大学）、世界陸上・五輪、代表発表
   // 年度順（4/1 起点）に並べる
   L.forEach(function (e) { e.ord = e.day >= 91 ? e.day - 91 : e.day + 274; });
   L.sort(function (a, b) { return a.ord - b.ord; });
@@ -68,9 +69,34 @@ function eventLabel(e) {
   if (e.kind === "ekiden") return ekidenSpec(e.key).name;
   if (e.kind === "meet") return MEET[e.key].name;
   if (e.kind === "road") return ROAD[e.key].name;
+  if (e.kind === "announce") return worldName(e.key, realYear(G.year)) + " 日本代表発表";
 }
 // 旧バージョンのセーブ（ver<3）を現行仕様へ。日程（記録会の種目・2種目日）を作り直し、学校名の候補も県内の学校に入れ替える
 function migrateSave(g) {
+  if (g.ver >= 4) return g;
+  if (g.ver < 3 || g.ver == null) g = migrateSave3(g);
+  return migrateSave4(g);
+}
+// Round 11（ver 4）: 世界陸上・五輪・日本選手権を追加。日程を作り直し、済み・出欠の設定は種類と日付で引き継ぐ
+function migrateSave4(g) {
+  var oldSched = g.sched || [], keyOf = {}, ent = g.entries || {}, newEnt = {};
+  oldSched.forEach(function (e) { keyOf[e.id] = e.kind + ":" + e.day + ":" + (e.key != null ? e.key : e.dist); });
+  var oldVals = {};
+  Object.keys(ent).forEach(function (k) { var m = /^(done|ent|kd)(\d+)$/.exec(k); if (m && keyOf[m[2]]) oldVals[m[1] + "|" + keyOf[m[2]]] = ent[k]; else newEnt[k] = ent[k]; });
+  g.ver = 4; g.baseYear = g.baseYear || 2027; g.jnc = g.jnc || {}; g.worldSel = g.worldSel || {}; g.worldHist = g.worldHist || []; g.recent = g.recent || {};
+  G = g;
+  var cur = dayOrd(G.day);
+  G.sched = buildSchedule(G.ed, { noEkiden: G.noEkiden });
+  G.entries = newEnt;
+  G.sched.forEach(function (e) {
+    var kk = e.kind + ":" + e.day + ":" + (e.key != null ? e.key : e.dist);
+    ["done", "ent", "kd"].forEach(function (p) { if (oldVals[p + "|" + kk] !== undefined) G.entries[p + e.id] = oldVals[p + "|" + kk]; });
+    if (e.world && dayOrd(e.day) < cur) G.entries["done" + e.id] = true;
+  });
+  refreshWorldEvents();
+  return G;
+}
+function migrateSave3(g) {
   if (g.ver >= 3) return g;
   var old = g.sched || [], doneDays = {};
   old.forEach(function (e) { if (g.entries && g.entries["done" + e.id]) doneDays[e.kind + ":" + e.day] = 1; });
@@ -92,7 +118,7 @@ function dayOrd(d) { return d >= 91 ? d - 91 : d + 274; }
 // ---------------- 新規ゲーム ----------------
 function newGame(sei, mei, school, prefId) {
   G = {
-    ver: 3, ed: "chu", edYear: 1, year: 1, day: 91, N: 0, P: 0, buin: [null],
+    ver: 4, baseYear: 2027, jnc: {}, worldSel: {}, worldHist: [], recent: {}, ed: "chu", edYear: 1, year: 1, day: 91, N: 0, P: 0, buin: [null],
     kihon: [], coachKihon: [], teamName: school || "桜ヶ丘中", career: [],
     hist: [], reki: {}, kukanRec: {}, log: [], qual: {}, entries: {}, pref: {},
     coachPtr: 0, sched: [], pool: [], dai: null, ended: false, lastNY: 0, uid: 1,
@@ -140,6 +166,7 @@ function startEdition(ed, player, teamName, boost, opt) {
   for (var g = 0; g < dist.length; g++) for (var c = 0; c < dist[g]; c++) mem.push(makeMember(ed, g + 1, G.teamBoost));
   setRoster(mem);
   G.sched = buildSchedule(ed, { noEkiden: G.noEkiden });
+  refreshWorldEvents();
   G.pool = ed === "dai" ? [] : genTeamPool(ed);
   G.entries = {}; G.qual = {}; G.pref = {};
   if (!G.reki[ed]) G.reki[ed] = {};
@@ -206,18 +233,21 @@ function nextDay() {
   if (G.day === 366) { G.day = 1; G.year++; }
   if (G.day === 91 && G.lastNY !== G.year) newFiscalYear();
   tyouseiire();
+  worldTick();
 }
-function afterRace() { G.day++; if (G.day === 366) { G.day = 1; G.year++; } herasiire(); if (G.day === 91 && G.lastNY !== G.year) newFiscalYear(); tyouseiire(); }
+function afterRace() { G.day++; if (G.day === 366) { G.day = 1; G.year++; } herasiire(); if (G.day === 91 && G.lastNY !== G.year) newFiscalYear(); tyouseiire(); worldTick(); }
 
 // 今日／次の大会
 function todaysEvent() {
   for (var k = 0; k < G.sched.length; k++) {
     var e = G.sched[k];
-    if (e.day === G.day && !G.entries["done" + e.id] && eventAvailable(e)) return e;
+    if (e.day === G.day && e.kind !== "announce" && !G.entries["done" + e.id] && eventAvailable(e)) return e;
   }
   return null;
 }
 function eventAvailable(e) {
+  if (e.world) return e.kind === "announce" ? !!e.active : worldMeetAvailable(e);
+  if (e.kind === "meet" && MEET[e.key].entryStd && !jncMeetAvailable(e)) return false;
   if (e.kind === "ekiden" && typeof e.key === "string" && EKIDEN[e.key].needQual) return !!G.qual["eki_" + e.key];
   if (e.kind === "meet" && MEET[e.key].needQual) { var q = G.qual["meet_" + e.key]; return !!(q && q.length); }
   return true;
@@ -226,7 +256,7 @@ function nextEvent(teamOnly) {
   var cur = dayOrd(G.day), best = null;
   for (var k = 0; k < G.sched.length; k++) {
     var e = G.sched[k]; var o = dayOrd(e.day);
-    if (o >= cur && !G.entries["done" + e.id] && eventAvailable(e)) { if (!best || o < dayOrd(best.day)) best = e; }
+    if (o >= cur && e.kind !== "announce" && !G.entries["done" + e.id] && eventAvailable(e)) { if (!best || o < dayOrd(best.day)) best = e; }
   }
   if (!best) return null;
   return { ev: best, daysTo: dayOrd(best.day) - cur };
@@ -260,6 +290,7 @@ function rekidaiAdd(i, dist, t) {
 }
 function setPB(i, dist, t) {
   var b = G.buin[i], ix = PB_IDX[dist];
+  if (i === G.P) recordPerf(dist, t); // 世界陸上・五輪の選考に使う期間内ベスト
   if (t < b[ix[0]]) { b[ix[0]] = t; b[ix[1]] = G.year * 1000 + G.day; return true; }
   return false;
 }

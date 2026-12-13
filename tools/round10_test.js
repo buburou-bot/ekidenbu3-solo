@@ -12,7 +12,7 @@ var kdays = {};
   var s = buildSchedule(ed), ds = {}, days = 0, evs = 0, meetD = {};
   s.forEach(function (e) {
     if (e.kind === 'kiroku') { days++; kirokuDists(e).forEach(function (d) { ds[d] = 1; evs++; }); must(kirokuDists(e).length <= 2, ed + ' 記録会は1日2種目まで'); }
-    if (e.kind === 'meet') MEET[e.key].dists.forEach(function (d) { meetD[d] = 1; });
+    if (e.kind === 'meet' && !MEET[e.key].world && !MEET[e.key].jnc) MEET[e.key].dists.forEach(function (d) { meetD[d] = 1; });
   });
   kdays[ed] = [days, evs];
   if (ed === 'chu' || ed === 'kou') {
@@ -218,5 +218,5 @@ const mig = run(SRC, POLICY + `G = JSON.parse(__arg); var before = G.sched.filte
   var g=0; while(g++<400){ var e=todaysEvent(); if(e){ playRace(e); afterRace(); continue;} trainDay(trainPolicy()); }
   return { before: before, bad: bad, pastDone: pastDone, day: G.day, ver: G.ver };`, oldSave);
 console.log('旧セーブ移行:', JSON.stringify(mig));
-if (!(mig.bad === 0 && mig.ver === 3 && mig.before > 0 && mig.pastDone > 0)) fail('旧セーブ移行 ' + JSON.stringify(mig));
+if (!(mig.bad === 0 && mig.ver === 4 && mig.before > 0 && mig.pastDone > 0)) fail('旧セーブ移行 ' + JSON.stringify(mig));
 console.log(process.exitCode ? 'round10_test NG' : 'round10_test OK');

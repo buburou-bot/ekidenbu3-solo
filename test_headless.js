@@ -1,5 +1,5 @@
 const fs=require('fs');
-const files=['data_orig.js','data_pref.js','data_chu_eki.js','data_school.js','logic_core.js','logic_game.js','logic_flow.js','logic_race.js','logic_ekiden.js'];
+const files=['data_orig.js','data_pref.js','data_chu_eki.js','data_school.js','data_world.js','logic_core.js','logic_game.js','logic_flow.js','logic_race.js','logic_ekiden.js','logic_world.js'];
 let code=files.map(f=>fs.readFileSync('src/'+f,'utf8')).join('\n');
 code += `
 ;(function(){

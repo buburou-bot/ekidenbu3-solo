@@ -274,6 +274,9 @@ function newFiscalYear() {
   setRoster(keep);
   G.edYear++;
   msgs.push("新年度：" + gone + "人が卒業・引退し、新入部員が入部しました");
+  refreshWorldEvents();
+  var wk = worldActiveKey(realYear(G.year));
+  if (wk && G.ed !== "chu") msgs.push("今年は " + worldName(wk, realYear(G.year)) + " の年です。代表選考は日本選手権（6月）の成績と標準記録で決まります。");
   G.nyMsg = msgs;
 }
 // =====================================================================
