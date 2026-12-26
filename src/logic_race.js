@@ -51,10 +51,36 @@ function meetEligible(e, dist, i) {
 }
 function meetMaxEv(m) { return m.maxEv || 1; }
 function normDists(pd) { return !pd ? [] : (Array.isArray(pd) ? pd.slice() : [pd]); }
-function meetPlayerCanEnter(e, d) { return meetEligible(e, d, G.P) && G.buin[G.P][18] < 180; }
+function meetUsedKey(e) { return G.year + ":" + e.key; }
+function meetUsedList(i, e) {
+  var bag = (G.meetUsed && G.meetUsed[meetUsedKey(e)]) || {};
+  return bag[G.buin[i][0]] || [];
+}
+function meetMarkUsed(i, dist, e) {
+  G.meetUsed = G.meetUsed || {};
+  var k = meetUsedKey(e), uid = G.buin[i][0];
+  G.meetUsed[k] = G.meetUsed[k] || {};
+  var L = G.meetUsed[k][uid] = G.meetUsed[k][uid] || [];
+  if (L.indexOf(dist) < 0) L.push(dist);
+}
+function meetPlayerCanEnter(e, d) {
+  if (!(meetEligible(e, d, G.P) && G.buin[G.P][18] < 180)) return false;
+  var used = meetUsedList(G.P, e), m = MEET[e.key];
+  if (used.indexOf(d) >= 0) return false;
+  if (used.some(function (x) { return dBase(x) === dBase(d); })) return false;
+  if (used.length >= meetMaxEv(m)) return false;
+  return true;
+}
 function coachScore(i, d) { return trackTime(i, d, true, true) / trackBase(d, 300, 300, 300, 300); } // 種目間で比べられる得意度（小さいほど得意）
+function gradeEventPending(e, i) { // 同じ大会のあとの日に、その選手の学年別種目（1年1500m など）が残っている
+  if (!e || !e.dist || !G.sched) return false;
+  var g = G.buin[i][7], cur = dayOrd(e.day);
+  return G.sched.some(function (o) {
+    return o.kind === "meet" && o.key === e.key && o.dist && dGrade(o.dist) === g && dayOrd(o.day) > cur && !G.entries["done" + o.id];
+  });
+}
 function meetEntries(e, playerDists) {
-  var m = MEET[e.key], ent = {}, cnt = {}, where = {}, maxEv = meetMaxEv(m), dl = m.dists;
+  var m = MEET[e.key], ent = {}, cnt = {}, where = {}, maxEv = meetMaxEv(m), dl = meetDayDists(e);
   dl.forEach(function (d) { ent[d] = []; });
   if (m.world) { // 日本代表は自分だけ（部員は出ない）
     var wd = [];
@@ -62,39 +88,59 @@ function meetEntries(e, playerDists) {
     wd.forEach(function (d) { ent[d].push(G.P); });
     return ent;
   }
+  for (var s = 1; s <= G.N; s++) {
+    var used = meetUsedList(s, e);
+    if (used.length) { cnt[s] = used.length; where[s] = used.slice(); }
+  }
   var pds = [];
-  normDists(playerDists).forEach(function (d) { if (dl.indexOf(d) >= 0 && pds.indexOf(d) < 0 && pds.length < maxEv && meetPlayerCanEnter(e, d) && !pds.some(function (x) { return dBase(x) === dBase(d); })) pds.push(d); });
+  var already = meetUsedList(G.P, e).length;
+  normDists(playerDists).forEach(function (d) { if (dl.indexOf(d) >= 0 && pds.indexOf(d) < 0 && already + pds.length < maxEv && meetPlayerCanEnter(e, d) && !pds.some(function (x) { return dBase(x) === dBase(d); })) pds.push(d); });
   pds.sort(function (a, b) { return dl.indexOf(a) - dl.indexOf(b); });
   pds.forEach(function (d) { ent[d].push(G.P); });
   cnt[G.P] = 99; // 自分の種目は自分で選ぶ（監督は追加しない）
   var TM = m.teamMax || 3; // 1種目に出す部員の数（通常は3人まで）
   function sameBase(i, d) { return (where[i] || []).some(function (w) { return dBase(w) === dBase(d); }); } // 1500m と 1年1500m の両方には出ない
+  function holdGrade(i, d) { // 1年1500m などが残っている1年生は、同じ1500mと、出場上限いっぱいになる出場を後回しにする
+    if (dGrade(d) || !gradeEventPending(e, i)) return false;
+    if (dBase(d) === "1500") return true;
+    return (cnt[i] || 0) >= Math.min(maxEv, 2) - 1;
+  }
   function cands(d, ok) {
     var c = [];
-    for (var i = 1; i <= G.N; i++) if (i !== G.P && ent[d].indexOf(i) < 0 && G.buin[i][18] < 120 && meetEligible(e, d, i) && !sameBase(i, d) && ok(i)) c.push(i);
+    for (var i = 1; i <= G.N; i++) if (i !== G.P && ent[d].indexOf(i) < 0 && G.buin[i][18] < 120 && meetEligible(e, d, i) && !sameBase(i, d) && !holdGrade(i, d) && ok(i)) c.push(i);
     return c;
   }
   function put(d, i) { ent[d].push(i); cnt[i] = (cnt[i] || 0) + 1; (where[i] = where[i] || []).push(d); }
+  var cap = Math.min(maxEv, 2);
+  // 学年別種目（1年1500m など）は先に、その学年の選手で枠を埋める
+  dl.filter(function (d) { return dGrade(d); }).forEach(function (d) {
+    var c = cands(d, function (i) { return (cnt[i] || 0) < cap; });
+    c.sort(function (a, b) { return trackTime(a, d, true, true) - trackTime(b, d, true, true); });
+    while (ent[d].length < TM && c.length) put(d, c.shift());
+  });
   if (maxEv <= 1) { // 従来: 1人1種目
     dl.forEach(function (d) {
+      if (dGrade(d)) return;
       var c = cands(d, function (i) { return !cnt[i]; });
       c.sort(function (a, b) { return trackTime(a, d, true, true) - trackTime(b, d, true, true); });
       while (ent[d].length < TM && c.length) put(d, c.shift());
     });
     return ent;
   }
-  var cap = Math.min(maxEv, 2);
   // A: まず各種目の本命2人（1人1種目目）。1枠は「兼ねる選手」用にあけておく
   dl.forEach(function (d) {
+    if (dGrade(d)) return;
     var c = cands(d, function (i) { return !cnt[i]; });
     c.sort(function (a, b) { return trackTime(a, d, true, true) - trackTime(b, d, true, true); });
     while (ent[d].length < Math.min(2, TM) && c.length) put(d, c.shift());
   });
   // B: 空いた枠は、隣の種目に出る選手が兼ねる（800+1500、1500+3000/5000）。得意度の高い順
+  // 日程が種目ごとに分かれたあとは、同じ大会のこれまでの出場種目を隣とみなす
+  var allD = m.dists;
   dl.forEach(function (d) {
-    var di = dl.indexOf(d);
+    var di = allD.indexOf(d);
     while (ent[d].length < TM) {
-      var c = cands(d, function (i) { return cnt[i] === 1 && cnt[i] < cap && where[i].some(function (w) { return Math.abs(dl.indexOf(w) - di) === 1; }); });
+      var c = cands(d, function (i) { return cnt[i] >= 1 && cnt[i] < cap && where[i].some(function (w) { return Math.abs(allD.indexOf(w) - di) === 1 || dGrade(w); }); });
       if (!c.length) break;
       c.sort(function (a, b) { return coachScore(a, d) - coachScore(b, d); });
       put(d, c.shift());
@@ -156,8 +202,9 @@ function meetStart(e, playerDists) {
   var n = meetFieldN(m), nTeams = n / 3;
   var ourSlot = (m.nat || m.kyosen) ? 0 : G.ed === "dai" ? G.dai.seed : nTeams;
   var names = (m.world || m.nat || m.kyosen) ? null : rivalNamesN(nTeams, ourSlot, m.national);
-  var M = { e: e, m: m, D: {}, playerDist: null, playerDists: [], out: { kind: "meet", title: m.name, events: [] } };
-  m.dists.forEach(function (d) {
+  var dayDists = meetDayDists(e);
+  var M = { e: e, m: m, D: {}, playerDist: null, playerDists: [], out: { kind: "meet", title: m.name + (e.dist ? "　" + DIST_LABEL[e.dist] : ""), events: [] } };
+  dayDists.forEach(function (d) {
     var field = [], plan = planFor(m, d);
     if (m.world) { // 実際の世界大会の出場者（国名）。タイムは各ラウンドの実測分布から割り当てる（assignWorldTimes）
       var ev0 = WORLD.ev[m.comp][d].stages[0];
@@ -180,7 +227,7 @@ function meetStart(e, playerDists) {
     if (ent[d].indexOf(G.P) >= 0) M.playerDists.push(d);
   });
   M.playerDist = M.playerDists.length ? M.playerDists[0] : null;
-  m.dists.forEach(function (d) { if (M.playerDists.indexOf(d) < 0) while (!M.D[d].done) { meetPrepRound(M.D[d]); meetRunRound(M, M.D[d]); } });
+  dayDists.forEach(function (d) { if (M.playerDists.indexOf(d) < 0) while (!M.D[d].done) { meetPrepRound(M.D[d]); meetRunRound(M, M.D[d]); } });
   return M;
 }
 // 自分の次の種目へ進める（なければ false）。1種目目の疲労・調子はそのまま次の種目に持ち越す（trackTime/sijiire は b[21],b[22] を使う）
@@ -321,7 +368,7 @@ function meetStandings(D) { // 総合順位: 進んだラウンドが先のほ�
 function e0key(M) { return M.e.key; }
 function meetFinish(M) {
   var m = M.m, out = M.out, nextQ = [], myRanks = [];
-  m.dists.forEach(function (d) {
+  meetDayDists(M.e).forEach(function (d) {
     var D = M.D[d], arr = meetStandings(D);
     var rows = arr.map(function (en) {
       var t = en.lastT, fin = en.lastStage === D.plan.length - 1;
@@ -334,11 +381,12 @@ function meetFinish(M) {
       if (m.qualTime && en.tBest <= m.qualTime[d]) nextQ.push({ uid: uid, dist: d });
       if (en.me) myRanks.push(en.rank);
       if (en.rank === 1 && ((m.kyosen) || (e0key(M) === "kou_ken" && d === "5000"))) natWinSet(m.kyosen ? "B" : "A", en.i); // 国体の選考：県予選・県高校総体5000mの優勝者
+      meetMarkUsed(en.i, d, M.e);
     });
     out.events.push({ dist: d, rows: rows, rounds: D.rounds.map(function (r) { return { name: r.name, heat: r.heat, tr: r.tr, heats: r.heats.map(function (h) { return { no: h.no, rows: h.rows.map(function (en) { return { team: en.team, who: en.who, me: en.me, i: en.i, s: fmtTime(d, en.t), rank: en.roundRank, adv: en.adv || null }; }) }; }) }; }) });
   });
   if (m.world) worldRecord(M);
-  else if (myRanks.length) scoutNote(m, Math.min.apply(null, myRanks)); // 2種目に出ても、スカウト評価は良い方の順位1回分
+  else if (myRanks.length) scoutNote(m, Math.min.apply(null, myRanks), M.e.key); // 2種目に出ても、スカウト評価は良い方の順位1回分
   if (m.jnc) jncRecord(M);
   if (m.next) {
     // 県総体と県通信など、複数大会の出場権を合算する
@@ -359,13 +407,21 @@ function runMeet(e, playerDists) { // 一括実行（テスト・自動進行用
   return meetFinish(M);
 }
 // スカウト評価点（中学編のみ）：個人戦の順位・全中出場・駅伝の区間順位
-function scoutNote(m, rank) {
+function scoutNote(m, rank, meetKey) {
   if (G.ed !== "chu" && G.ed !== "kou" && G.ed !== "dai") return;
   var p = rank === 1 ? 4 : rank <= 3 ? 3 : rank <= 8 ? 2 : rank <= 16 ? 1 : 0;
   if (m === MEET.chu_chiku || m === MEET.kou_chiku) p = rank === 1 ? 2 : rank <= 3 ? 1 : 0; // 地区・ブロックは評価を控えめに
   if (m === MEET.chu_zenchu || m === MEET.kou_ih) p += 2 + (rank <= 8 ? 3 : 0);
   if (m.nat) p += 2 + (rank <= 8 ? 2 : 0); // ジュニアオリンピック・国体（県代表）
   if (m === MEET.dai_inkare) p = rank === 1 ? 6 : rank <= 3 ? 4 : rank <= 8 ? 2 : rank <= 16 ? 1 : 0;
+  if (meetKey) { // 種目ごとに日が分かれた大会では、いちばん良い順位の1回分だけ残す
+    G.scoutMeet = G.scoutMeet || {};
+    var sk = G.year + ":" + meetKey, prev = G.scoutMeet[sk] || 0;
+    if (p <= prev) return;
+    G.scoutPts = (G.scoutPts || 0) + (p - prev);
+    G.scoutMeet[sk] = p;
+    return;
+  }
   G.scoutPts = (G.scoutPts || 0) + p;
 }
 function rivalNamesN(nTeams, ourSlot, national) {
@@ -417,7 +473,7 @@ function runRoad(e) {
     if (x.i) {
       var note = x.rank + "位";
       if (r.type === "half" && setPB(x.i, "half", x.t)) { note += "（自己新）"; G.buin[x.i][22] -= 5; rekidaiAdd(x.i, "half", x.t); }
-      addHist(x.i, r.name + (r.type === "xc" ? "（" + r.km + "km）" : ""), x.s, note);
+      addHist(x.i, r.name + (r.type === "xc" ? "（" + r.km + "km）" : r.km === 21.0975 ? "（ハーフ）" : ""), x.s, note);
     }
   });
   G.entries["done" + e.id] = true;

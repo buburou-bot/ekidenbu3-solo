@@ -17,7 +17,7 @@ code += `
     if(e){
       races++;
       if(e.kind==='kiroku'){ var r=runKirokukai(e); }
-      else if(e.kind==='meet'){ var m=MEET[e.key]; var best=null,bv=1e9, cand=[]; m.dists.forEach(function(d){ if(!meetEligible(e,d,G.P))return; var v=trackTime(G.P,d,true,true)/trackBase(d,500,500,500,0); cand.push([v,d]); if(v<bv){bv=v;best=d;} }); cand.sort(function(a,c){return a[0]-c[0];}); var picks=cand.slice(0,Math.min(meetMaxEv(m), process.env.SINGLE?1:2)).map(function(x){return x[1];}); G._dbl=(G._dbl||0)+(picks.length>1?1:0); var r=runMeet(e,picks.length?picks:best);
+      else if(e.kind==='meet'){ var m=MEET[e.key]; var ds=meetDayDists(e); var pick=ds.filter(function(d){ return meetPlayerCanEnter(e,d); })[0]; var r=runMeet(e, pick||null);
         if(G.ed==='chu' && /chu_/.test(e.key)){ var ev=r.events.find(function(x){return x.rows.some(function(y){return y.me;});}); var row=ev&&ev.rows.find(function(y){return y.me;}); var uid=G.buin[G.P][0]; var has=function(k){var q=G.qual[k]||[];return q.some(function(x){return x.uid===uid;});}; console.log('    ',G.ed,m.name,r.events.filter(function(x){return x.rows.some(function(y){return y.me;});}).map(function(x){var y=x.rows.find(function(z){return z.me;}); return x.dist+' '+y.rank+'位 '+y.s+(y.note?(' '+y.note):'');}).join(' ＋ ')||'応援', r.qualMsg||'', 'kenQ',has('meet_chu_ken'),'zenQ',has('meet_chu_zenchu'),'heats',!!(ev&&ev.rounds&&ev.rounds[0]&&ev.rounds[0].heat)); } }
       else if(e.kind==='road'){ runRoad(e); }
       else if(e.kind==='ekiden'){ ekidenSetup(e);  ekidenStart(); while(!EK.done) ekidenStep(); console.log('    ',G.ed,EK.spec.name,'pos',EK.finalPos, 'me sec', playerSection()+1, ekidenire(EK.cum[EK.ourSlot])); }

@@ -145,8 +145,8 @@ var MEET = {
 };
 var ROAD = {
   chu_xc: { name: "中学クロカン", type: "xc", km: 3, prefLevel: true, lvl: 0.05 },
-  kou_xc: { name: "高校クロカン", type: "xc", km: 8, prefLevel: true, lvl: 0.03 },
-  dai_xc: { name: "クロカン", type: "xc", km: 8, lvl: 0, pts: true },
+  kou_xc: { name: "高校クロカン", type: "xc", km: 10, prefLevel: true, lvl: 0.03 },
+  dai_xc: { name: "クロカン（ハーフ）", type: "half", km: 21.0975, lvl: 0, pts: true },
   dai_half: { name: "ハーフ", type: "half", km: 21.0975, lvl: 0, pts: true },
   sha_half: { name: "全日本実業団ハーフ", type: "half", km: 21.0975, lvl: -0.005 }
 };
@@ -391,7 +391,7 @@ function rollCurve(typ, t0) {
   c.k = CURVE_KSCALE * PEAK_K[typ] * (P < 6 ? CURVE_K_EARLY : (P < 10 ? 1.35 : 1.25)) * Math.max(0.5, 1 + TAL_K * c.tal); // ピークが早いほど短い期間で伸びきるので、倍率を大きく
   c.s = P - 0.2; c.r = 0.0 + R() * 0.05; // ピークのころに伸びが止まる
   c.dp = Math.max(P + 0.5, 5.3) + R() * 0.3; c.td = c.dp; // 高校でピークの人は、高校のあいだは落とさず大学から落とす
-  c.dr = 80 + R() * 20; // 衰えの速さ（能力値/年・各種目）。大学以降は同じ能力でも記録が出やすいので、ピーク後はしっかり落とす
+  c.dr = 38 + R() * 10; // 衰えの速さ（能力値/年・各種目）。旧の80〜100より遅く、ピーク直後はさらに控えめに始める
   return c;
 }
 function assignCurve(b, typ, t0) { // 曲線を引き直す（未成熟の差し引きも新しい曲線で付け直す）
@@ -410,14 +410,20 @@ function catchUpMult(b) {
   var c = b && b[74]; if (!c) return 1;
   return Math.min(1.5, curveGain(b));
 }
+function declineRateOf(c) { // 旧セーブの dr=80〜100 も、新しいゆるやかな速さ（最大36）に読み替える
+  var dr = (c && c.dr) || 30;
+  return dr > 55 ? 34 + (dr - 80) * 0.30 : dr;
+}
 function ageDecline(b) { // ピークのあと（dp）から少しずつ落ちる。30歳前後（t≈17.5）からはさらに年齢による衰えが加わる
   var c = b[74], t = curveYears(b); if (!c) return;
-  var d = 0;
-  if (c.dp && t > c.dp) { // ピーク直後はしっかり落とし（大学以降は同じ能力でも記録が出やすいので）、そのあと（約1.2年後から）はゆるやかに落ちる
-    var x = t - c.dp, strong = c.dr * Math.min(1, x / 0.4 + 0.35);
-    d += x <= 1.2 ? strong : Math.max(c.dr * 0.12, strong * Math.max(0.12, 1 - (x - 1.2) / 0.8));
+  var d = 0, dr = declineRateOf(c);
+  if (c.dp && t > c.dp) { // ピーク直後は控えめに落ち始め、約1.5年かけて本来の速さへ。そのあとゆるやかに落とす
+    var x = t - c.dp, pace;
+    if (x <= 1.5) pace = dr * (0.32 + 0.68 * (x / 1.5));
+    else pace = Math.max(dr * 0.34, dr * Math.max(0.55, 1 - (x - 1.5) / 6));
+    d += pace;
   }
-  if (t > 17.5) d += 5 * Math.min(1, (t - 17.5) / 1.0);
+  if (t > 17.5) d += 3 * Math.min(1, (t - 17.5) / 2.0);
   if (d <= 0) return;
   d /= 365;
   var mo = matOff(b);

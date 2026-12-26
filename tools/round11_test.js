@@ -40,7 +40,7 @@ Object.keys(YM).forEach(function (Y) { must(worldActiveKey(+Y) === YM[Y], '開�
   for (var gy = 1; gy <= 18; gy++) {
     G.year = gy; refreshWorldEvents(); var Y = realYear(gy), act = worldActiveKey(Y);
     var act1 = G.sched.filter(function (e) { return e.world && e.kind === 'meet' && e.active; });
-    must(act1.length === (act ? 1 : 0), ed + ' ' + Y + ' 有効な世界大会の数 ' + act1.length);
+    must(act1.length === (act ? 4 : 0), ed + ' ' + Y + ' 有効な世界大会の数 ' + act1.length);
     if (act1.length) {
       var e1 = act1[0]; must(e1.key === act, ed + ' ' + Y + ' 種類');
       must(MEET[act].name.indexOf(String(Y)) >= 0, '大会名に年');
@@ -106,13 +106,13 @@ var PL = { wch: { '800': ['予選', '準決勝', '決勝'], '1500': ['予選', '
 var stat = {};
 ['wch', 'oly'].forEach(function (comp) {
   G.year = comp === 'wch' ? 11 : 12; G.day = 91; refreshWorldEvents(); G.entries = {};
-  var e = G.sched.filter(function (x) { return x.key === comp && x.kind === 'meet'; })[0];
   var sk = worldSelKey(comp); G.worldSel = {}; G.worldSel[sk] = { final: true, dists: { '800': 4, '1500': 4, '5000': 4, '10000': 4 }, why: {}, msgs: ['テスト'] };
-  G.day = e.day;
   WDISTS.forEach(function (d) {
+    var e = G.sched.filter(function (x) { return x.key === comp && x.kind === 'meet' && x.dist === d; })[0];
+    G.day = e.day;
     var names = PL[comp][d].join('>'); var reachF = 0, K = 60, pbN = 0;
     for (var rep = 0; rep < K; rep++) {
-      b[18] = 0; b[21] = 0; b[22] = 0; G.entries = {};
+      b[18] = 0; b[21] = 0; b[22] = 0; G.entries = {}; G.meetUsed = {};
       var M = meetStart(e, d), D = M.D[d];
       must(M.playerDists.join() === d, comp + d + ' 自分が出場');
       must(D.plan.map(function (p) { return p.name; }).join('>') === names, comp + d + ' ラウンド名 ' + D.plan.map(function (p) { return p.name; }).join('>'));
@@ -146,7 +146,7 @@ var stat = {};
       // 相手の記録：決勝の最速は実際の決勝の最速付近
       var fin = D.rounds[D.rounds.length - 1].heats[0].rows.filter(function (x) { return !x.me; }), L = worldRoundTimes(comp, d, D.plan.length - 1);
       must(Math.abs(fin[0].t - L[0]) <= L[0] * 0.0006, comp + d + ' 決勝の最速 ' + fin[0].t + '/' + L[0]);
-      var meetOut = meetFinish(M); must(meetOut.events.length === 4 && meetOut.qualMsg && /敗退|決勝/.test(meetOut.qualMsg), '結果メッセージ ' + meetOut.qualMsg);
+      var meetOut = meetFinish(M); must(meetOut.events.length === 1 && meetOut.qualMsg && /敗退|決勝/.test(meetOut.qualMsg), '結果メッセージ ' + meetOut.qualMsg);
       G.entries = {}; if (rep === 0) log.push(comp + ' ' + d + ' ' + meetOut.qualMsg);
     }
   });
@@ -155,7 +155,7 @@ log.push('自分の到達ラウンド（標準的な選手、60回）: ' + JSON.
 // ---------- E. 結果の反映（PB・履歴・記録） ----------
 G.year = 11; G.day = 91; refreshWorldEvents(); G.entries = {}; G.worldHist = [];
 (function () {
-  var e = G.sched.filter(function (x) { return x.key === 'wch' && x.kind === 'meet'; })[0]; G.worldSel = {}; G.worldSel[worldSelKey('wch')] = { final: true, dists: { '5000': 4 }, why: {}, msgs: ['t'] };
+  var e = G.sched.filter(function (x) { return x.key === 'wch' && x.kind === 'meet' && x.dist === '5000'; })[0]; G.worldSel = {}; G.worldSel[worldSelKey('wch')] = { final: true, dists: { '5000': 4 }, why: {}, msgs: ['t'] };
   G.day = e.day; WDISTS.forEach(function (d) { b[PB_IDX[d][1]] = 1091; }); b[34] = Math.max(b[34], 90000); G.reki.sha = G.reki.sha || {}; var h0 = G.hist.length, sp0 = G.scoutPts;
   var r = runMeet(e, '5000');
   must(b[34] < 90000 || b[38] === G.year * 1000 + G.day, '世界大会の記録がPBに反映');
@@ -167,7 +167,7 @@ G.year = 11; G.day = 91; refreshWorldEvents(); G.entries = {}; G.worldHist = [];
 })();
 // ---------- F. 高校・大学の日本選手権 ----------
 toEdition('dai'); G.year = Math.max(G.year, 9); G.day = 100; refreshWorldEvents();
-var jn = G.sched.filter(function (e) { return e.key === 'jnc_open'; })[0]; G.entries = {}; G.day = jn.day;
+var jn = G.sched.filter(function (e) { return e.key === 'jnc_open' && e.dist === '5000'; })[0]; G.entries = {}; G.meetUsed = {}; G.day = jn.day;
 G.recent = {}; b = G.buin[G.P]; var pbSave = WDISTS.map(function (d) { return b[PB_IDX[d][0]]; }); WDISTS.forEach(function (d) { b[PB_IDX[d][0]] = 599999; b[PB_IDX[d][1]] = 0; });
 must(!eventAvailable(jn), '申込資格記録に届かなければ日本選手権に出られない');
 b[34] = JNC_STD['5000'] - 100; b[38] = G.year * 1000 + 50; must(eventAvailable(jn) && meetEligible(jn, '5000', G.P) && !meetEligible(jn, '1500', G.P), '5000mだけ申込資格');
@@ -197,6 +197,6 @@ const OLD = OLDF.map(f => cp.execSync('git show 66e124e:src/' + f, { cwd: path.j
     var cnt = 0, g=0, y0 = G.year; while(g++<3000){ if(G.pendingEdition) proceedEdition(undefined, -1); if(G.nyMsg) G.nyMsg=null; var e=todaysEvent(); if(e){ playRace(e); cnt++; afterRace(); continue;} trainDay(trainPolicy()); }
     return { oldVer: oldVer, ver: G.ver, base: G.baseYear, lost: lost, hasWorld: hasWorld, cnt: cnt, y: G.year, nWorld: (G.worldHist||[]).length, announced: Object.keys(G.worldSel||{}).filter(function(k){return G.worldSel[k].final;}).length };`, oldSave);
   console.log('旧セーブ移行 ' + ed + ':', JSON.stringify(mig));
-  if (!(mig.oldVer === 3 && mig.ver === 11 && mig.base === 2027 && mig.lost.length === 0 && mig.hasWorld && mig.cnt > 20 && mig.announced >= 1)) fail('旧セーブ移行 ' + ed + ' ' + JSON.stringify(mig));
+  if (!(mig.oldVer === 3 && mig.ver === 12 && mig.base === 2027 && mig.lost.length === 0 && mig.hasWorld && mig.cnt > 20 && mig.announced >= 1)) fail('旧セーブ移行 ' + ed + ' ' + JSON.stringify(mig));
 });
 if (!process.exitCode) console.log('round11_test OK');

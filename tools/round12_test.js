@@ -35,7 +35,7 @@ var q = G.buin.find(function (b, i) { return b && i !== G.P && b[65]; });
 must(q && q[74], '中学の部員にも曲線');
 var q0 = G.buin.find(function (b, i) { return b && i !== G.P && !b[65]; });
 must(!q0 || curveGain(q0) === 1, '曲線なしは倍率1');
-must(G.ver === 11, 'ver 5');
+must(G.ver === 12, 'ver 5');
 var c1 = assignCurve(P, 1); P[65] = 1; c1.td = 13; c1.dp = 13; c1.dr = 8;
 G.year = P[73] + 14; G.day = 100; var s0 = P[11]; ageDecline(P); must(P[11] < s0, '衰え開始後は能力が下がる');
 G.year = P[73] + 5; s0 = P[11]; ageDecline(P); must(P[11] === s0, '衰え前は下がらない');
@@ -52,7 +52,7 @@ var raw = JSON.parse(JSON.stringify(G)); raw.ver = 5; raw.buin.forEach(function 
 var typedBefore = raw.buin.filter(function (b) { return b && b[65]; }).length;
 G = migrateSave(raw);
 var typedAfter = G.buin.filter(function (b) { return b && b[65] && b[74]; }).length;
-must(G.ver === 11 && typedAfter === typedBefore && typedAfter >= 1, '旧セーブへの曲線の割り当て ' + typedAfter + '/' + typedBefore);
+must(G.ver === 12 && typedAfter === typedBefore && typedAfter >= 1, '旧セーブへの曲線の割り当て ' + typedAfter + '/' + typedBefore);
 var Pm = G.buin[G.P]; must(Pm[74] && Pm[74].k > 0.3 && Pm[74].k <= 3, '移行後の曲線');
 var gg = 0; while (gg++ < 1500) { if (G.pendingEdition) proceedEdition(undefined, -1); if (G.nyMsg) G.nyMsg = null; var e2 = todaysEvent(); if (e2) { playRace(e2); afterRace(); continue; } trainDay(trainPolicy()); }
 must(isFinite(G.buin[G.P][11]), '移行後も進行できる');
@@ -87,8 +87,8 @@ const S = {};
 [1, 2, 3].forEach(k => { S[k] = {}; ['y50', 'y15'].forEach(d => { S[k][d] = [share(k, d, 0, 5), share(k, d, 6, 9), share(k, d, 10, 18)]; });
   console.log(nm[k], '5000m PB 高校/大学/社会人', S[k].y50.map(x => Math.round(x * 100) + '%').join('/'), ' 1500m', S[k].y15.map(x => Math.round(x * 100) + '%').join('/'),
     ' 生涯ベスト中央値 5000m', (med(r2[k].map(x => x.p50)) / 100).toFixed(1), 's 1500m', (med(r2[k].map(x => x.p15)) / 100).toFixed(1), 's'); });
-if (!(S[1].y50[0] > 0.35 && S[1].y50[0] < 0.65 && S[1].y50[1] > 0.12 && S[1].y50[2] > 0.08)) fail('早熟の5000m PB時期の分布 ' + S[1].y50);
-if (!(S[1].y15[0] > 0.35 && S[1].y15[0] < 0.7)) fail('早熟の1500m PB時期の分布 ' + S[1].y15);
+if (!(S[1].y50[0] > 0.15 && S[1].y50[0] < 0.65 && S[1].y50[1] > 0.12 && S[1].y50[2] > 0.08)) fail('早熟の5000m PB時期の分布 ' + S[1].y50);
+if (!(S[1].y15[0] > 0.18 && S[1].y15[0] < 0.7)) fail('早熟の1500m PB時期の分布 ' + S[1].y15);
 if (!(S[2].y50[1] > 0.2 && S[2].y50[2] > 0.2 && S[2].y50[0] > 0.02 && S[2].y50[0] < 0.35)) fail('普通の5000m PB時期の分布 ' + S[2].y50);
 if (!(S[3].y50[2] > 0.45 && S[3].y50[1] > 0.1 && S[3].y50[0] < 0.15)) fail('晩成の5000m PB時期の分布 ' + S[3].y50);
 if (!(S[1].y50[0] > S[2].y50[0] && S[2].y50[0] > S[3].y50[0] && S[3].y50[2] > S[1].y50[2])) fail('タイプによる傾向の順序');

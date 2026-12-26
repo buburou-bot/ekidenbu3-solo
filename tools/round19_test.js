@@ -3,7 +3,7 @@ const { srcNew, run, POLICY } = require('./sim_lib');
 const out = run(srcNew(), POLICY + `
 var F = [], info = {}; function must(c, m) { if (!c) F.push(m); }
 function fresh(ed, grade, key) { newGame('試', '験', '桜ヶ丘中', 13); if (ed !== 'chu') { G.ed = ed; G.sched = buildSchedule(ed); G.reki[ed] = G.reki[ed] || {}; G.entries = {}; }
-  G.buin.forEach(function (b) { if (b) b[7] = grade; }); G.year = 2; var ev = G.sched.filter(function (e) { return e.key === key; })[0]; if (ev) G.day = ev.day; return ev; }
+  G.buin.forEach(function (b) { if (b) b[7] = grade; }); G.year = 2; var ev = G.sched.filter(function (e) { return e.key === key && (!e.dist || e.dist === '5000' || e.dist === '3000' || !MEET[key] || MEET[key].dists.length === 1); })[0] || G.sched.filter(function (e) { return e.key === key; })[0]; if (ev) G.day = ev.day; return ev; }
 // --- 日程
 var sK = buildSchedule('kou'), sC = buildSchedule('chu'), sD = buildSchedule('dai'), sS = buildSchedule('sha');
 function dayOf(s, k) { var e = s.filter(function (x) { return x.key === k; })[0]; return e && e.day; }
@@ -24,7 +24,7 @@ var evA = fresh('kou', 3, 'kou_kokutai'); must(!eventAvailable(evA), '少年A �
 natWinSet('A', G.P); must(eventAvailable(evA), '少年A 県総体5000m優勝で県代表'); G.year = 3; must(!eventAvailable(evA), '少年A 優勝は翌年に持ち越さない'); G.year = 2;
 G.natWin = {}; G.day = evA.day - 30; setPB(G.P, '5000', prefTime('kou', '5000', 1) + 300); G.day = evA.day; must(!eventAvailable(evA), '少年A 県内1位に届かない記録では選ばれない'); G.day = evA.day - 29; setPB(G.P, '5000', prefTime('kou', '5000', 1) - 50); G.day = evA.day; must(eventAvailable(evA), '少年A 県内1位相当の記録で県代表');
 evA = fresh('kou', 1, 'kou_kokutai'); natWinSet('A', G.P); must(!eventAvailable(evA), '少年A 高1は出られない');
-evA = fresh('kou', 3, 'kou_ken'); for (var q = 11; q <= 13; q++) G.buin[G.P][q] = 900; G.qual = {}; runMeet(evA, ['5000']); must(natWon('A', G.P), '県高校総体5000mで優勝すると記録される');
+evA = fresh('kou', 3, 'kou_ken'); evA = G.sched.filter(function (e) { return e.key === 'kou_ken' && e.dist === '5000'; })[0]; G.day = evA.day; for (var q = 11; q <= 13; q++) G.buin[G.P][q] = 900; G.qual = {}; runMeet(evA, ['5000']); must(natWon('A', G.P), '県高校総体5000mで優勝すると記録される');
 // --- 国体 少年B：国体県予選（中3＋高1）で優勝すれば県代表
 [['chu', 3, 'chu_kyosenB', 'chu_kokutaiB'], ['kou', 1, 'kou_kyosenB', 'kou_kokutaiB']].forEach(function (c) {
   var ky = fresh(c[0], c[1], c[2]); must(eventAvailable(ky), c[0] + ' 県予選に出られる');
@@ -59,7 +59,7 @@ info.kokutaiBwin = fmtTime('3000', wn[0]) + '〜' + fmtTime('3000', wn[wn.length
   if (ed === 'sha') { var mx = 0; raw.sched.forEach(function (e) { mx = Math.max(mx, e.id); }); raw.sched.push({ day: 276, kind: 'meet', key: 'sha_kokutai', ord: 185, id: mx + 1 }); raw.sched.sort(function (a, b) { return a.ord - b.ord; }); }
   delete raw.natWin; raw.day = 200; raw.entries = {}; raw.sched.forEach(function (e) { if (dayOrd(e.day) < dayOrd(raw.day)) raw.entries['done' + e.id] = true; });
   var gm = migrateSave(JSON.parse(JSON.stringify(raw)));
-  must(gm.ver === 11 && gm.natWin, ed + ' ver 11');
+  must(gm.ver === 12 && gm.natWin, ed + ' ver 11');
   must(!gm.sched.some(function (e) { return e.key === 'sha_kokutai'; }) || ed !== 'sha', 'sha 国体が残っている');
   drop.forEach(function (k) { var e = gm.sched.filter(function (x) { return x.key === k; }); must(e.length === 1 && !gm.entries['done' + e[0].id], ed + ' ' + k + ' が日程に入る'); });
   if (ed !== 'chu') { var n3 = gm.sched.filter(function (e) { return e.kind === 'kiroku' && kirokuDists(e).indexOf('3000') >= 0; }); must(n3.length === 1, ed + ' 3000m記録会が入る ' + n3.length); }

@@ -67,22 +67,64 @@ function buildSchedule(ed, opt) {
     E(1, "sha_ny"); Rd(32, "sha_half"); K(67, "half");
   }
   addWorldEvents(L, ed); // 日本選手権（高校・大学）、世界陸上・五輪、代表発表
+  L = splitMeetDays(L); // 大会は種目ごとに日を分ける（記録会は同日のまま）
+  resolveSchedDays(L);
   // 年度順（4/1 起点）に並べる
   L.forEach(function (e) { e.ord = e.day >= 91 ? e.day - 91 : e.day + 274; });
   L.sort(function (a, b) { return a.ord - b.ord; });
   L.forEach(function (e, idx) { e.id = idx; });
   return L;
 }
+function meetDayDists(e) { return e && e.dist ? [e.dist] : (MEET[e.key] ? MEET[e.key].dists : []); }
+function splitMeetDays(L) { // 複数種目の大会を、種目ごとに連続した日へ分ける
+  var out = [];
+  L.forEach(function (e) {
+    var m = e.kind === "meet" ? MEET[e.key] : null;
+    if (!m || !m.dists || m.dists.length <= 1) { out.push(e); return; }
+    m.dists.forEach(function (dist, i) {
+      var ne = { day: e.day + i, kind: "meet", key: e.key, dist: dist };
+      if (e.world) ne.world = true;
+      out.push(ne);
+    });
+  });
+  return out;
+}
+function isSplitMeet(e) { return e.kind === "meet" && e.dist && MEET[e.key] && MEET[e.key].dists && MEET[e.key].dists.length > 1; }
+function resolveSchedDays(L) { // 複数日の大会はひとまとまりのまま、他の予定と重ならない位置へずらす
+  var occ = {}, series = {};
+  L.forEach(function (e) {
+    if (e.kind === "announce") return;
+    if (isSplitMeet(e)) { (series[e.key] = series[e.key] || []).push(e); return; }
+    occ[e.day] = 1;
+  });
+  Object.keys(series).sort(function (a, b) {
+    var da = Math.min.apply(null, series[a].map(function (e) { return e.day; }));
+    var db = Math.min.apply(null, series[b].map(function (e) { return e.day; }));
+    return da - db;
+  }).forEach(function (key) {
+    var evs = series[key], n = evs.length;
+    evs.sort(function (a, b) { return MEET[key].dists.indexOf(a.dist) - MEET[key].dists.indexOf(b.dist); });
+    var start = Math.min.apply(null, evs.map(function (e) { return e.day; }));
+    function free(s) {
+      if (s < 1 || s + n - 1 > 365) return false;
+      for (var i = 0; i < n; i++) if (occ[s + i]) return false;
+      return true;
+    }
+    var guard = 0;
+    while (!free(start) && guard++ < 400) start++;
+    evs.forEach(function (e, i) { e.day = start + i; occ[e.day] = 1; });
+  });
+}
 function eventLabel(e) {
   if (e.kind === "kiroku") return "記録会　" + kirokuDists(e).map(function (d) { return DIST_LABEL[d]; }).join("＋");
   if (e.kind === "ekiden") return ekidenSpec(e.key).name;
-  if (e.kind === "meet") return MEET[e.key].name;
-  if (e.kind === "road") return ROAD[e.key].name;
+  if (e.kind === "meet") return MEET[e.key].name + (e.dist ? "　" + DIST_LABEL[e.dist] : "");
+  if (e.kind === "road") return ROAD[e.key].name + (ROAD[e.key].type === "xc" ? "　" + ROAD[e.key].km + "km" : ROAD[e.key].km ? "　" + (ROAD[e.key].km === 21.0975 ? "ハーフ" : ROAD[e.key].km + "km") : "");
   if (e.kind === "announce") return worldName(e.key, realYear(G.year)) + " 日本代表発表";
 }
 // 旧バージョンのセーブ（ver<3）を現行仕様へ。日程（記録会の種目・2種目日）を作り直し、学校名の候補も県内の学校に入れ替える
 function migrateSave(g) {
-  if (g.ver >= 11) return g;
+  if (g.ver >= 12) return g;
   if (g.ver < 3 || g.ver == null) g = migrateSave3(g);
   if (g.ver < 4) g = migrateSave4(g);
   if (g.ver < 5) g = migrateSave5(g);
@@ -91,7 +133,46 @@ function migrateSave(g) {
   if (g.ver < 8) g = migrateSave8(g);
   if (g.ver < 9) g = migrateSave9(g);
   if (g.ver < 10) g = migrateSave10(g);
-  return migrateSave11(g);
+  if (g.ver < 11 || g.ver == null) g = migrateSave11(g);
+  return migrateSave12(g);
+}
+// Round 21（ver 12）: 大会を種目ごとの開催日に分ける。済み・出欠は大会単位で引き継ぎ、過ぎた日は済みにする
+function migrateSave12(g) {
+  G = g; g.ver = 12; g.meetUsed = g.meetUsed || {};
+  var old = g.sched || [], doneMeet = {}, entMeet = {}, cur = dayOrd(g.day);
+  old.forEach(function (e) {
+    if (e.kind !== "meet") return;
+    if (g.entries && g.entries["done" + e.id]) doneMeet[e.key + ":" + e.day] = 1;
+    if (g.entries && g.entries["ent" + e.id] === false) entMeet[e.key] = 1;
+  });
+  var oldVals = {}, keyOf = {};
+  old.forEach(function (e) { keyOf[e.id] = e.kind + ":" + e.day + ":" + (e.key != null ? e.key : e.dist) + ":" + (e.dist || ""); });
+  Object.keys(g.entries || {}).forEach(function (k) {
+    var m = /^(done|ent|kd)(\d+)$/.exec(k);
+    if (m && keyOf[m[2]]) oldVals[m[1] + "|" + keyOf[m[2]]] = g.entries[k];
+  });
+  g.sched = buildSchedule(g.ed, { noEkiden: g.noEkiden });
+  g.entries = {};
+  g.sched.forEach(function (e) {
+    var kk = e.kind + ":" + e.day + ":" + (e.key != null ? e.key : e.dist) + ":" + (e.dist || "");
+    ["done", "ent", "kd"].forEach(function (p) { if (oldVals[p + "|" + kk] !== undefined) g.entries[p + e.id] = oldVals[p + "|" + kk]; });
+    if (e.kind === "meet") {
+      var parentDone = Object.keys(doneMeet).some(function (k) { return k.indexOf(e.key + ":") === 0; });
+      if (parentDone || dayOrd(e.day) < cur) g.entries["done" + e.id] = true;
+      if (entMeet[e.key]) g.entries["ent" + e.id] = false;
+    } else if (dayOrd(e.day) < cur) g.entries["done" + e.id] = true;
+  });
+  old.forEach(function (e) { // 社会人の国体は今後開かないが、すでに過ぎた分は済みとして残す
+    if (e.kind !== "meet" || e.key !== "sha_kokutai") return;
+    if (!(dayOrd(e.day) < cur || (g.entries && doneMeet[e.key + ":" + e.day]))) return;
+    if (g.sched.some(function (x) { return x.key === "sha_kokutai"; })) return;
+    var nid = 0; g.sched.forEach(function (x) { if (x.id >= nid) nid = x.id + 1; });
+    var ev = { day: e.day, kind: "meet", key: "sha_kokutai", ord: dayOrd(e.day), id: nid };
+    g.sched.push(ev); g.entries["done" + ev.id] = true;
+  });
+  g.sched.sort(function (a, b) { return a.ord - b.ord || a.id - b.id; });
+  refreshWorldEvents();
+  return G;
 }
 // Round 19（ver 11）: 社会人編の国体をなくす（これからの分を日程から外す）、少年B（国体県予選・国体）・年1回の3000m記録会を日程に足す。済み・出欠は変えない
 function migrateSave11(g) {
@@ -200,7 +281,7 @@ function dayOrd(d) { return d >= 91 ? d - 91 : d + 274; }
 // ---------------- 新規ゲーム ----------------
 function newGame(sei, mei, school, prefId) {
   G = {
-    ver: 11, baseYear: 2027, jnc: {}, worldSel: {}, worldHist: [], recent: {}, ed: "chu", edYear: 1, year: 1, day: 91, N: 0, P: 0, buin: [null],
+    ver: 12, baseYear: 2027, jnc: {}, worldSel: {}, worldHist: [], recent: {}, meetUsed: {}, ed: "chu", edYear: 1, year: 1, day: 91, N: 0, P: 0, buin: [null],
     kihon: [], coachKihon: [], teamName: school || "桜ヶ丘中", career: [],
     hist: [], reki: {}, kukanRec: {}, log: [], qual: {}, entries: {}, pref: {},
     coachPtr: 0, sched: [], pool: [], dai: null, ended: false, lastNY: 0, uid: 1,
@@ -251,7 +332,7 @@ function startEdition(ed, player, teamName, boost, opt) {
   G.sched = buildSchedule(ed, { noEkiden: G.noEkiden });
   refreshWorldEvents();
   G.pool = ed === "dai" ? [] : genTeamPool(ed);
-  G.entries = {}; G.qual = {}; G.pref = {};
+  G.entries = {}; G.qual = {}; G.pref = {}; G.meetUsed = {};
   if (!G.reki[ed]) G.reki[ed] = {};
   if (ed === "dai") initLeague(opt.seed);
   G.career.push({ ed: ed, team: teamName, year: G.year, pref: G.prefId, noEkiden: G.noEkiden });
@@ -332,8 +413,8 @@ function todaysEvent() {
 function eventAvailable(e) {
   if (e.world) return e.kind === "announce" ? !!e.active : worldMeetAvailable(e);
   if (e.kind === "meet" && MEET[e.key].entryStd && !jncMeetAvailable(e)) return false;
-  if (e.kind === "meet" && MEET[e.key].grade && !MEET[e.key].sel) return MEET[e.key].dists.some(function (d) { return meetEligible(e, d, G.P); }); // 国体県予選（中3・高1だけ）
-  if (e.kind === "meet" && MEET[e.key].sel) return MEET[e.key].dists.some(function (d) { return meetEligible(e, d, G.P); }); // 県代表に選ばれたときだけ（ジュニアオリンピック・国体）
+  if (e.kind === "meet" && MEET[e.key].grade && !MEET[e.key].sel) return meetDayDists(e).some(function (d) { return meetEligible(e, d, G.P); }); // 国体県予選（中3・高1だけ）
+  if (e.kind === "meet" && MEET[e.key].sel) return MEET[e.key].dists.some(function (d) { return meetEligible(e, d, G.P); }); // 県代表に選ばれたときだけ（ジュニアオリンピック・国体）。他学年の日は応援
   if (e.kind === "ekiden" && typeof e.key === "string" && EKIDEN[e.key].needQual) return !!G.qual["eki_" + e.key];
   if (e.kind === "meet" && MEET[e.key].needQual) { var q = G.qual["meet_" + e.key]; return !!(q && q.length); }
   return true;
