@@ -17,7 +17,7 @@ var res = {};
       var gr = G.buin[G.P][7];
       if (G.day === 297 && !seenY[G.year]) { seenY[G.year] = 1; o.opp[gr]++; }
       var e = todaysEvent();
-      if (e) { var n0 = LOG.length; if (e.key === 'chu_tsushin' && gr === 1) runMeet(e, ['1500_1']); else playRace(e);
+      if (e) { var n0 = LOG.length; if (e.key === 'chu_tsushin' && e.dist === '1500_1' && gr === 1) runMeet(e, ['1500_1']); else playRace(e);
         if (LOG.length > n0) { var L = LOG[LOG.length - 1];
           if (e.key === 'chu_jo') { o.jo[gr]++; var ev = L.o.events.filter(function (x) { return x.rows.some(function (r) { return r.me; }); })[0]; if (!ev) { o.jo[gr]--; o.inj = (o.inj || 0) + 1; } else { o.rank[gr].push(ev.rows.filter(function (r) { return r.me; })[0].rank); o.field.push(ev.rows.length); o.win[gr].push(ev.rows[0].t); } }
           if (e.key === 'chu_tsushin' && L.picks && (L.picks.indexOf ? L.picks.indexOf('1500_1') >= 0 : L.picks === '1500_1')) { var ev1 = L.o.events.filter(function (x) { return x.dist === '1500_1'; })[0]; var mr = ev1.rows.filter(function (r) { return r.me; })[0]; if (mr) { o.tsu1.push(mr.rank); o.tsu1T.push(mr.t); } }

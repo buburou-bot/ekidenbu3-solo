@@ -77,10 +77,25 @@ function refreshWorldEvents() { // その年に開催されるほうだけを有
     if (!e.world) return;
     e.active = e.key === act;
     if (e.kind === "meet") MEET[e.key].name = worldName(e.key, Y);
-    if (!e.active) return;
-    var d = e.kind === "announce" ? WORLD_ANN[e.key] : worldInfo(e.key, G.year).day;
-    if (e.kind === "meet") while (G.sched.some(function (o) { return o !== e && o.day === d && o.kind !== "announce" && !(o.world && !o.active); })) d++;
-    e.day = d; e.ord = dayOrd(d);
+  });
+  ["wch", "oly"].forEach(function (key) {
+    var meets = G.sched.filter(function (e) { return e.world && e.kind === "meet" && e.key === key; });
+    var ann = G.sched.filter(function (e) { return e.world && e.kind === "announce" && e.key === key; })[0];
+    if (ann) { ann.day = WORLD_ANN[key]; ann.ord = dayOrd(ann.day); }
+    if (!meets.length || key !== act) return;
+    var base = worldInfo(key, G.year).day, order = MEET[key].dists, n = meets.length;
+    meets.sort(function (a, b) { return order.indexOf(a.dist) - order.indexOf(b.dist); });
+    function blocked(s) {
+      if (s < 1 || s + n - 1 > 365) return true;
+      for (var i = 0; i < n; i++) {
+        var d = s + i;
+        if (G.sched.some(function (o) { return meets.indexOf(o) < 0 && o.day === d && o.kind !== "announce" && !(o.world && !o.active); })) return true;
+      }
+      return false;
+    }
+    var start = base, guard = 0;
+    while (blocked(start) && guard++ < 400) start++;
+    meets.forEach(function (e, idx) { e.day = start + idx; e.ord = dayOrd(e.day); });
   });
   G.sched.sort(function (a, b) { return a.ord - b.ord || a.id - b.id; });
 }
@@ -91,7 +106,9 @@ function worldDistsOf(comp) { // 今年の代表に選ばれた種目（自分�
   return s && s.final ? WDISTS.filter(function (d) { return s.dists[d]; }) : [];
 }
 function jncMeetAvailable(e) { // 日本選手権（高校・大学編）は申込資格記録をもつ種目があるときだけ
-  return MEET[e.key].dists.some(function (d) { return jncEligible(d, G.P); });
+  var ds = (typeof meetDayDists === "function" ? meetDayDists(e) : MEET[e.key].dists);
+  if (e.dist) return jncEligible(e.dist, G.P) || MEET[e.key].dists.some(function (d) { return jncEligible(d, G.P); });
+  return ds.some(function (d) { return jncEligible(d, G.P); });
 }
 function worldAnnEvent(key) { for (var k = 0; k < G.sched.length; k++) { var e = G.sched[k]; if (e.world && e.kind === "announce" && e.key === key) return e; } return null; }
 function worldMeetAvailable(e) { // 世界陸上・五輪に出られるのは、代表発表のあと、選ばれた年・種目だけ
@@ -175,9 +192,11 @@ function worldAnnounce(key) { // 代表発表。メッセージ（配列）を�
   return msgs;
 }
 function jncRecord(M) { // 日本選手権の結果を保存（代表選考に使う）
-  var m = M.m, jd = G.jnc = G.jnc || {}, gy = G.year, rec = jd[gy] = { k: gy * 1000 + G.day, me: {} };
-  m.dists.forEach(function (d) {
-    var D = M.D[d], me = D.field.filter(function (en) { return en.me; })[0];
+  var m = M.m, jd = G.jnc = G.jnc || {}, gy = G.year, rec = jd[gy] = jd[gy] || { k: gy * 1000 + G.day, me: {} };
+  rec.me = rec.me || {};
+  (M.e && M.e.dist ? [M.e.dist] : m.dists).forEach(function (d) {
+    var D = M.D[d]; if (!D) return;
+    var me = D.field.filter(function (en) { return en.me; })[0];
     if (me) {
       var fin = me.lastStage === D.plan.length - 1;
       rec.me[d] = fin ? me.rank : 99;
@@ -189,8 +208,9 @@ function jncRecord(M) { // 日本選手権の結果を保存（代表選考に�
 // ---------------- 世界大会の結果 ----------------
 function worldRecord(M) {
   var m = M.m, Y = realYear(G.year), ev = M.out.events, msgs = [], H = G.worldHist = G.worldHist || [];
-  m.dists.forEach(function (d) {
-    var D = M.D[d], me = D.field.filter(function (en) { return en.me; })[0];
+  (M.e && M.e.dist ? [M.e.dist] : m.dists).forEach(function (d) {
+    var D = M.D[d]; if (!D) return;
+    var me = D.field.filter(function (en) { return en.me; })[0];
     if (!me) return;
     var fin = me.lastStage === D.plan.length - 1, rn = D.plan[me.lastStage].name;
     var rec = { y: G.year, Y: Y, key: m.comp, name: m.name, dist: d, round: rn, final: fin, rank: fin ? me.rank : 0, t: me.tBest, n: D.field.length };

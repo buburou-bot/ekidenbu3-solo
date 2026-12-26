@@ -21,7 +21,7 @@ function me() { return G.buin[G.P]; }
 function rebName(r) { return menurot[r]; }
 
 // ---------------- 保存 ----------------
-function packSave() { return { ver: 11, G: G, uidSeq: uidSeq, at: new Date().toLocaleString("ja-JP") }; }
+function packSave() { return { ver: 12, G: G, uidSeq: uidSeq, at: new Date().toLocaleString("ja-JP") }; }
 function saveSlot(n) {
   if (UI.scr !== "game") return false;
   try { localStorage.setItem(SAVE_KEY + n, JSON.stringify(packSave())); return true; } catch (e) { alert("保存できませんでした：" + e); return false; }
@@ -35,7 +35,7 @@ function loadSlot(n) {
   if (!s) return;
   try {
     var d = JSON.parse(s); G = d.G; uidSeq = d.uidSeq || 1000; EK = null;
-    if (G.ver == null || G.ver < 11) migrateSave(G); else refreshWorldEvents();
+    if (G.ver == null || G.ver < 12) migrateSave(G); else refreshWorldEvents();
     ensureGrowAll();
     UI.scr = "game"; UI.tab = "main"; UI.race = null; UI.msgs = ["ロードしました（" + d.at + "）"]; render();
   } catch (e) { alert("ロードできませんでした：" + e); }
@@ -215,7 +215,7 @@ function viewTeam() {
 }
 // ---------------- スケジュール ----------------
 function viewSched() {
-  var h = '<div class="card"><h3>' + ED[G.ed].name + "　今年度の日程</h3><p class=\"small\">記録会・クロカン" + (G.ed === "chu" || G.ed === "kou" ? "" : "/ハーフ") + "は出場する／しないを選べます（自分のみ）。予選会のある大会は出場権が必要です。</p><table><tr><th>日付</th><th>大会</th><th>状態</th></tr>";
+  var h = '<div class="card"><h3>' + ED[G.ed].name + "　今年度の日程</h3><p class=\"small\">記録会は同じ日に複数種目を行います。大会は種目ごとに日を分けます。記録会・クロカン" + (G.ed === "chu" || G.ed === "kou" ? "" : "/ハーフ") + "は出場する／しないを選べます（自分のみ）。予選会のある大会は出場権が必要です。</p><table><tr><th>日付</th><th>大会</th><th>状態</th></tr>";
   var cur = dayOrd(G.day);
   G.sched.forEach(function (e) {
     if (e.world && !e.active) return; // 開催年でない世界陸上・五輪は出さない
@@ -474,14 +474,15 @@ function roundsHtml(rounds, dist) {
 function raceMeet(r) {
   var e = r.e, m = MEET[e.key], b = me();
   if (r.stage === "pre") {
-    var mx = meetMaxEv(m); r.sel = (r.sel || []).filter(function (d) { return meetPlayerCanEnter(e, d); });
-    var h = '<div class="card"><h3>' + esc(m.name) + "</h3>" + (m.world ? worldPreText(e) : m.jnc ? jncPreText(e) : "") + (m.world ? "<p>出場する種目を選んでください（日本代表に選ばれた種目。個人種目は<b>1人" + mx + "種目まで</b>）。実際の方式で、予選→" + (e.key === "oly" ? "（敗者復活戦）→" : "") + "準決勝→決勝（種目により一部のラウンドなし）と進み、ラウンドごとにレース指示を決められます。</p>" : (m.nat ? "<p>出場する種目を選んでください（各都道府県の代表が出る全国大会。個人種目は1人1種目）。部員は各種目2人まで、監督が選びます。</p>" : "<p>出場する種目を選んでください（各校1種目3人まで。" + (mx > 1 ? "個人種目は<b>1人" + mx + "種目まで</b>（リレーを除く）。" : "個人種目は1人1種目。") + "残りの枠は監督が決めます）。" + (m.heats ? (m.tr ? "800mは予選 → 決勝で、ラウンドごとにレース指示を決められます。" : "800m・1500mは予選 → 決勝で、ラウンドごとにレース指示を決められます。") : (!m.orig && (m.dists.indexOf("800") >= 0 || m.dists.indexOf("1500") >= 0) ? "800m・1500mは一発決勝で、スタート前にレース指示を決められます。" : "")) + "</p>"));
-    if (mx > 1) h += '<p class="small">' + (m.world ? "2種目に出る場合は短い種目から順に走ります。種目の間は2日あきますが、疲労の一部は残ります。" : "2種目に出る場合は短い種目から順に走ります。1種目目の疲労・調子はそのまま2種目目に残ります（休みなし）。") + "</p>";
+    var mx = meetMaxEv(m), dayDs = meetDayDists(e), usedN = meetUsedList(G.P, e).length, remain = Math.max(0, mx - usedN);
+    r.sel = (r.sel || []).filter(function (d) { return meetPlayerCanEnter(e, d); });
+    var h = '<div class="card"><h3>' + esc(m.name) + (e.dist ? "　" + DIST_LABEL[e.dist] : "") + "</h3>" + (m.world ? worldPreText(e) : m.jnc ? jncPreText(e) : "") + (m.world ? "<p>出場する種目を選んでください（日本代表に選ばれた種目。個人種目は<b>1人" + mx + "種目まで</b>）。実際の方式で、予選→" + (e.key === "oly" ? "（敗者復活戦）→" : "") + "準決勝→決勝（種目により一部のラウンドなし）と進み、ラウンドごとにレース指示を決められます。</p>" : (m.nat ? "<p>出場する種目を選んでください（各都道府県の代表が出る全国大会。個人種目は1人1種目）。部員は各種目2人まで、監督が選びます。</p>" : "<p>出場する種目を選んでください（各校1種目3人まで。" + (mx > 1 ? "個人種目は大会全体で<b>1人" + mx + "種目まで</b>（リレーを除く）。" : "個人種目は1人1種目。") + "残りの枠は監督が決めます）。" + (function () { var d0 = dayDs[0]; if (m.tr && m.tr.indexOf(d0) >= 0) return DIST_LABEL[d0] + "はタイムレース決勝で、スタート前にレース指示を決められます。"; if (m.heats && (d0 === "800" || dBase(d0) === "1500")) return DIST_LABEL[d0] + "は予選 → 決勝で、ラウンドごとにレース指示を決められます。"; if (!m.orig) return "この種目はスタート前にレース指示を決められます。"; return ""; })() + "</p>"));
+    if (m.dists.length > 1) h += '<p class="small">この大会は種目ごとに日を分けて行います。今日は' + (e.dist ? DIST_LABEL[e.dist] : "この種目") + "です。" + (mx > 1 ? "大会全体で1人" + mx + "種目まで（残り" + remain + "種目）。" : "") + "前の種目の疲労は、日付が変わっても残ります。</p>";
     if (m.prefLevel) h += '<p class="small">対戦相手は ' + esc(prefName(G.prefId)) + (m.district ? " の地区大会の想定タイムです（県の上位選手のうち、この地区に入る人たち）。" : " の実際のレベルに合わせたタイムです。") + "</p>";
     if (m.qualTop && m.next) h += '<p class="small">各種目 ' + m.qualTop + "位以内で " + esc(MEET[m.next].name) + " の出場権を得ます（種目ごと）。</p>";
     if (m.needQual && m === MEET.chu_ken) h += '<p class="small">地区総体で出場権を得た種目のみ出走できます。出場できなくても、7月の県通信陸上は全員が出場できます。</p>';
     if (m.dists.some(function (d) { return dGrade(d) && !m.sel; })) h += '<p class="small">1年1500m は1年生だけの種目で、全中の出場権には関係しません（全中に1年1500mはありません）。1500m と1年1500m の両方には出られません。</p>';
-    if (m.tr) h += '<p class="small">' + m.tr.filter(function (d) { return !(dGrade(d) && G.ed === "chu" && dGrade(d) !== b[7]); }).map(function (d) { return DIST_LABEL[d]; }).join("・") + "は<b>タイムレース決勝</b>（予選なし。何組かに分けて走り、全体のタイム順で順位が決まります。指示は1回）。</p>";
+    if (m.tr && dayDs.some(function (d) { return m.tr.indexOf(d) >= 0; })) h += '<p class="small">' + dayDs.filter(function (d) { return m.tr.indexOf(d) >= 0; }).map(function (d) { return DIST_LABEL[d]; }).join("・") + "は<b>タイムレース決勝</b>（予選なし。何組かに分けて走り、全体のタイム順で順位が決まります。指示は1回）。</p>";
     if (m.sel === "jo") h += '<p class="small">各都道府県の代表が集まる全国大会です。県代表は、その年の4月1日からの最高記録が、県内の同学年3位相当以内の選手が選ばれます。自分の学年の種目だけ出られます。</p>';
     if (m.sel === "kokutaiA") h += '<p class="small">県代表に選ばれました（県高校総体の5000mで優勝、または、その年の4月1日からの5000m最高記録が県内の高校生で1位相当。高校2年生以上）。出場するかどうかは選べます。</p>';
     if (m.sel === "kokutaiB") h += '<p class="small">国体県予選（少年B 3000m）で優勝して県代表に選ばれました。全国の中3・高1の代表が走ります。出場するかどうかは選べます。</p>';
@@ -491,20 +492,16 @@ function raceMeet(r) {
       h += '<p class="small">全中標準記録（2026年男子）：' + m.dists.filter(function (d) { return m.qualTime[d]; }).map(function (d) { return DIST_LABEL[d] + " " + fmtTime(d, m.qualTime[d]); }).join("　") + "　（この記録以内で全中出場。全中は1人1種目）</p>";
     }
     var any = false;
-    m.dists.forEach(function (d) {
+    dayDs.forEach(function (d) {
       if (dGrade(d) && G.ed === "chu" && dGrade(d) !== b[7]) return; // 自分の学年の種目だけ見せる
       var ok = meetPlayerCanEnter(e, d);
       if (ok) any = true;
-      var on = r.sel.indexOf(d) >= 0, full = !on && r.sel.length >= mx;
       var btn;
-      if (!ok) btn = '<span class="small">（' + (m.world ? "代表ではありません" : m.entryStd ? "申込資格記録に届きません" : m.needQual ? "出場権なし" : "出場不可") + "）</span>";
-      else if (mx <= 1) btn = '<button class="b" onclick="meetEnter(\'' + d + '\')">この種目に出る</button>';
-      else if (on) btn = '<button class="b sec" onclick="meetToggle(\'' + d + '\')">✓選択中（取消）</button>';
-      else btn = '<button class="b sec"' + (full ? " disabled" : "") + " onclick=\"meetToggle('" + d + '\')">この種目に出る</button>';
+      if (!ok) btn = '<span class="small">（' + (remain <= 0 ? "この大会の出場上限です" : m.world ? "代表ではありません" : m.entryStd ? "申込資格記録に届きません" : m.needQual ? "出場権なし" : "出場不可") + "）</span>";
+      else btn = '<button class="b" onclick="meetEnter(\'' + d + '\')">この種目に出る</button>';
       h += "<p>" + DIST_LABEL[d] + "　自己ベスト " + pbStr(b, d) + " " + btn + "</p>";
     });
     if (!any) h += '<p class="small">今回は出場できません。応援にまわります。</p>';
-    if (mx > 1 && any) h += '<p><button class="b"' + (r.sel.length ? "" : " disabled") + ' onclick="meetEnterSel()">エントリーを確定して出場（' + (r.sel.length ? r.sel.map(function (d) { return DIST_LABEL[d]; }).join("＋") : "種目を選んでください") + "）</button></p>";
     return h + '<button class="b sec" onclick="meetSkip()">出場しない（応援）</button></div>';
   }
   if (r.stage === "round") {
@@ -559,7 +556,7 @@ function raceMeet(r) {
 function raceRoad(r) {
   var e = r.e, rd = ROAD[e.key], b = me();
   if (r.stage === "pre") {
-    return '<div class="card"><h3>' + esc(rd.name) + "</h3><p>" + (rd.type === "xc" ? "クロスカントリー " + rd.km + "km" : "ハーフマラソン") + "（80人出走、各チーム5人）</p>" +
+    return '<div class="card"><h3>' + esc(rd.name) + "</h3><p>" + (rd.type === "xc" ? "クロスカントリー " + rd.km + "km" : "ハーフマラソン") + (rd.prefLevel ? "　県大会" : "") + "（80人出走、各チーム5人）</p>" +
       "<p>" + shijiSel() + "</p>" + (b[18] > 179 ? '<p class="ev">ケガが重く出場できません。</p>' : "") +
       '<button class="b" onclick="G.entries[\'ent' + e.id + '\']=true;UI.race.res=runRoad(UI.race.e);UI.race.stage=\'res\';render()">出場する</button>' +
       '<button class="b sec" onclick="G.entries[\'ent' + e.id + '\']=false;UI.race.res=runRoad(UI.race.e);UI.race.stage=\'res\';render()">出場しない</button></div>';

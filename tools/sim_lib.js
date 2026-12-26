@@ -21,8 +21,7 @@ function trainPolicy() {
 }
 function playRace(e) { // 大会を実際に走る（個人戦は得意な2種目まで）
   if (e.kind === 'kiroku') runKirokukai(e);
-  else if (e.kind === 'meet') { var m = MEET[e.key], cand = []; m.dists.forEach(function (d) { if (!meetEligible(e, d, G.P)) return; cand.push([trackTime(G.P, d, true, true) / trackBase(d, 500, 500, 500, 0), d]); });
-    cand.sort(function (a, c) { return a[0] - c[0]; }); var picks = cand.slice(0, Math.min(meetMaxEv(m), 2)).map(function (x) { return x[1]; }); runMeet(e, picks.length ? picks : m.dists[0]); }
+  else if (e.kind === 'meet') { var ds = (typeof meetDayDists === 'function' ? meetDayDists(e) : MEET[e.key].dists); var pick = ds.filter(function (d) { return meetPlayerCanEnter(e, d); })[0]; runMeet(e, pick || null); }
   else if (e.kind === 'road') runRoad(e);
   else if (e.kind === 'ekiden') { ekidenSetup(e); ekidenStart(); while (!EK.done) ekidenStep(); }
 }

@@ -281,7 +281,7 @@ function newFiscalYear() {
   if (G.ed === "dai" && !G.noEkiden) msgs = msgs.concat(daiSeasonEnd());
   for (var i = 1; i <= G.N; i++) G.buin[i][7]++;
   var e = ED[G.ed], me = G.buin[G.P];
-  G.entries = {}; G.qual = {};
+  G.entries = {}; G.qual = {}; G.meetUsed = {}; G.scoutMeet = {};
   if (me[7] > e.years) {
     var k = ED_ORDER.indexOf(G.ed);
     if (k === ED_ORDER.length - 1) { G.ended = true; msgs.push("引退"); G.nyMsg = msgs; return; }

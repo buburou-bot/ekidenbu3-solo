@@ -11,20 +11,18 @@ function fail(m){ console.error('FAIL',m); process.exitCode=1; }
 function playOut(){ let g=0; while(w.UI.race && w.UI.race.stage!=='res' && g++<30){ if(click('決勝にスタート')||click('スタート')||click('レース')) continue; if(click('次の種目')||click('総合結果を見る')) continue; fail('stuck '+text().slice(0,160)); break; } }
 click('はじめから'); d.getElementById('npref').value='13'; click('入部する');
 // 県通信 1年1500m
-let e=w.G.sched.find(x=>x.key==='chu_tsushin'); w.G.day=e.day; w.render(); click('会場へ');
+let e=w.G.sched.find(x=>x.key==='chu_tsushin' && x.dist==='1500_1'); w.G.day=e.day; w.render(); click('会場へ');
 let t=text();
 if(!/1年1500m/.test(t)) fail('1年1500m button'); if(!/タイムレース決勝/.test(t)) fail('TR note'); if(!/全中に1年1500mはありません/.test(t)) fail('no zenchu note');
-const tg=btns().filter(b=>b.textContent.includes('この種目に出る'));
-tg[1].click(); btns().filter(b=>b.textContent.includes('この種目に出る')).pop().click(); // 1500 → 1年1500m に置き換わる
-if(!/エントリーを確定して出場（1年1500m）/.test(text().replace(/\s/g,'').replace('エントリーを確定して出場（','エントリーを確定して出場（'))) { const m=text().match(/エントリーを確定して出場（[^）]*）/); if(!m||!/1年1500m/.test(m[0])||/1500m＋/.test(m[0])) fail('replace same base '+(m&&m[0])); }
-click('エントリーを確定'); t=text();
+if(!click('この種目に出る')) fail('enter 1年1500m');
+t=text();
 if(!/タイムレース決勝/.test(t)||!/第\d+組/.test(t)) fail('TR round screen '+t.slice(0,200));
 click('決勝にスタート')||click('スタート')||click('レース'); t=text(); if(!/全体 \d+位/.test(t)) fail('TR result '+t.slice(0,200));
 if(!/各組の結果（タイムレース）/.test(t)) fail('TR heats details');
 console.log('県通信1年1500m:', t.match(/全体 \d+位[^\n]{0,20}/)?.[0]);
 playOut();
 // ジュニアオリンピック（中3）
-w.UI.race=null; w.G.buin.forEach(b=>{if(b)b[7]=3;}); w.G.year=3; e=w.G.sched.find(x=>x.key==='chu_jo'); w.G.entries={}; w.G.day=e.day-20;
+w.UI.race=null; w.G.buin.forEach(b=>{if(b)b[7]=3;}); w.G.year=3; e=w.G.sched.find(x=>x.key==='chu_jo' && x.dist==='3000_3'); w.G.entries={}; w.G.meetUsed={}; w.G.day=e.day-20;
 w.setPB(w.G.P,'3000',w.natThreshold(w.MEET.chu_jo,'3000_3')-100); w.G.day=e.day; w.G.buin[w.G.P][11]=w.G.buin[w.G.P][12]=w.G.buin[w.G.P][13]=300; w.render();
 if(!w.eventAvailable(e)) fail('JO available'); click('会場へ'); t=text();
 if(!/ジュニアオリンピック/.test(t)||!/3年3000m/.test(t)||/1年1500m/.test(t)||/2年1500m/.test(t)) fail('JO pre '+t.slice(0,300));

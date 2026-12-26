@@ -13,7 +13,7 @@ __arg[1].forEach(function (pref) { var O = out[pref] = { B3: { opp: 0, sel: 0, r
     if (G.nyMsg) G.nyMsg = null; var gr = G.buin[G.P][7], e = todaysEvent();
     if (e && e.kind === 'meet') {
       var n0 = LOG.length, key = e.key;
-      if (key === 'kou_ken') runMeet(e, ['5000']); else playRace(e);
+      if (key === 'kou_ken' && e.dist === '5000') runMeet(e, ['5000']); else playRace(e);
       if (LOG.length > n0) { var L = LOG[LOG.length - 1], ev = L.o.events[0], me = ev.rows.filter(function (r) { return r.me; })[0];
         if (key === 'chu_kyosenB' || key === 'kou_kyosenB') { var T = gr === 3 ? O.B3 : O.B1; T.opp++; if (me) { T.ky.push(me.rank); } }
         if (key === 'chu_kokutaiB' || key === 'kou_kokutaiB') { var T2 = gr === 3 ? O.B3 : O.B1; if (me) { T2.sel++; T2.rank.push(me.rank); T2.win.push(ev.rows[0].t); } }
